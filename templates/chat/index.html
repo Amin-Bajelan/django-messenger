@@ -1,0 +1,1824 @@
+{% extends 'base.html' %}
+{% block title %}NexaChat — Rooms{% endblock %}
+
+{% block extra_css %}
+<style>
+.hero {
+  padding: 60px 32px 40px;
+  text-align: center;
+  background: radial-gradient(ellipse at 50% -10%, rgba(44,165,224,0.18) 0%, transparent 65%);
+}
+.hero-badge {
+  display: inline-flex; align-items: center; gap: 6px;
+  background: rgba(44,165,224,0.12); border: 1px solid rgba(44,165,224,0.3);
+  border-radius: 20px; padding: 5px 14px;
+  font-size: 12px; font-weight: 600; color: #2ca5e0;
+  letter-spacing: 0.5px; margin-bottom: 20px;
+}
+.hero-badge-dot {
+  width: 6px; height: 6px; border-radius: 50%;
+  background: var(--green); box-shadow: 0 0 8px var(--green);
+  animation: blink 2s infinite;
+}
+@keyframes blink { 0%,100%{opacity:1} 50%{opacity:0.4} }
+.hero h1 { font-size: 36px; font-weight: 700; letter-spacing: -0.5px; line-height: 1.15; margin-bottom: 10px; }
+.hero h1 span { color: var(--primary); }
+.hero p { color: var(--muted); font-size: 15px; max-width: 420px; margin: 0 auto 28px; line-height: 1.6; }
+.hero-stats { display: flex; gap: 20px; justify-content: center; flex-wrap: wrap; }
+.stat { text-align: center; }
+.stat-num { font-size: 22px; font-weight: 700; color: var(--primary); }
+.stat-label { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.5px; margin-top: 2px; }
+
+.index-section { max-width: 860px; margin: 0 auto; padding: 0 20px 48px; }
+.section-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px; }
+.section-title { font-size: 13px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: 0.8px; display: flex; align-items: center; gap: 8px; }
+.section-title::before { content: ''; width: 3px; height: 14px; background: var(--primary); border-radius: 2px; display: inline-block; }
+
+.featured-card {
+  background: linear-gradient(135deg, var(--surface3) 0%, var(--surface) 100%);
+  border: 1px solid var(--border2); border-radius: 20px;
+  padding: 24px 24px 20px; margin-bottom: 16px;
+  display: flex; align-items: center; gap: 18px;
+  transition: all 0.22s; position: relative; overflow: hidden;
+  text-decoration: none; color: var(--text);
+}
+.featured-card::after {
+  content: '⭐ Featured'; position: absolute; top: 14px; right: 14px;
+  background: var(--primary-glow); border: 1px solid var(--border2);
+  border-radius: 8px; padding: 3px 10px; font-size: 11px; font-weight: 700; color: var(--primary);
+}
+.featured-card:hover { border-color: var(--primary); transform: translateY(-2px); box-shadow: var(--shadow); }
+.featured-icon {
+  width: 64px; height: 64px; border-radius: 18px; flex-shrink: 0;
+  background: linear-gradient(135deg, var(--primary), var(--primary-dark));
+  display: flex; align-items: center; justify-content: center; font-size: 28px;
+  box-shadow: 0 8px 24px var(--primary-glow);
+}
+.featured-info h3 { font-size: 18px; font-weight: 700; margin-bottom: 4px; }
+.featured-info p { font-size: 13px; color: var(--muted); line-height: 1.5; }
+.featured-meta { display: flex; gap: 12px; margin-top: 8px; }
+.meta-item { font-size: 12px; color: var(--primary); }
+
+.rooms-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 12px; }
+.room-card {
+  background: var(--surface); border: 1px solid var(--border); border-radius: 16px;
+  padding: 18px 18px 14px; display: flex; flex-direction: column; gap: 10px;
+  text-decoration: none; color: var(--text);
+  transition: all 0.22s cubic-bezier(0.4,0,0.2,1); position: relative; overflow: hidden;
+}
+.room-card::before {
+  content: ''; position: absolute; inset: 0;
+  background: linear-gradient(135deg, rgba(44,165,224,0.07) 0%, transparent 60%);
+  opacity: 0; transition: opacity 0.22s;
+  pointer-events: none;
+}
+.room-card:hover { border-color: var(--primary); transform: translateY(-3px); box-shadow: var(--shadow); }
+.room-card:hover::before { opacity: 1; }
+.room-card.private-group { border-color: rgba(168,85,247,0.3); }
+.room-card.private-group:hover { border-color: var(--purple); }
+
+/* ── Discoverable (locked) room card ── */
+.room-card.locked-room {
+  opacity: 0.85;
+  border-color: rgba(168,85,247,0.2);
+  cursor: default;
+}
+.room-card.locked-room:hover {
+  transform: none;
+  border-color: rgba(168,85,247,0.4);
+  box-shadow: none;
+}
+.room-card.locked-room .join-request-btn {
+  position: relative;
+  z-index: 2;
+  pointer-events: auto;
+}
+
+.room-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+.room-icon-wrap { width: 46px; height: 46px; border-radius: 14px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; font-size: 22px; }
+.icon-blue   { background: linear-gradient(135deg, var(--primary), #1a5f8a); }
+.icon-red    { background: linear-gradient(135deg, #e05555, #8a1a1a); }
+.icon-green  { background: linear-gradient(135deg, var(--green), #0f6e56); }
+.icon-purple { background: linear-gradient(135deg, #a855f7, #6b21a8); }
+.icon-yellow { background: linear-gradient(135deg, var(--yellow), #a07010); }
+.icon-pink   { background: linear-gradient(135deg, #ec4899, #9d174d); }
+.room-tags { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
+.room-settings-btn { position: absolute; top: 12px; right: 12px; font-size: 18px; opacity: 0.5; transition: opacity 0.2s, transform 0.2s; cursor: pointer; z-index: 2; line-height: 1; }
+.room-settings-btn:hover { opacity: 1; transform: rotate(90deg); }
+.room-tag { font-size: 10px; font-weight: 700; padding: 3px 8px; border-radius: 8px; text-transform: uppercase; letter-spacing: 0.4px; }
+.tag-active   { background: rgba(77,205,110,0.15); color: var(--green); }
+.tag-private  { background: rgba(168,85,247,0.15); color: #a855f7; }
+.tag-locked   { background: rgba(168,85,247,0.10); color: #a855f7; }
+.tag-pending  { background: rgba(240,192,64,0.15); color: var(--yellow); }
+.tag-rejected { background: rgba(240,84,84,0.12); color: var(--red); }
+.room-name { font-size: 15px; font-weight: 700; margin: 0; color: var(--text); }
+.room-desc { font-size: 12.5px; color: var(--muted); line-height: 1.5; margin: 0; }
+.room-footer { display: flex; align-items: center; justify-content: space-between; padding-top: 10px; border-top: 1px solid var(--border); }
+.room-members { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
+.member-dots { display: flex; }
+.member-dot { width: 22px; height: 22px; border-radius: 50%; border: 2px solid var(--surface); display: flex; align-items: center; justify-content: center; font-size: 9px; font-weight: 700; color: #fff; margin-left: -6px; }
+.member-dot:first-child { margin-left: 0; }
+.md1 { background: linear-gradient(135deg, var(--primary), #1a5f8a); }
+.md2 { background: linear-gradient(135deg, var(--green), #0f6e56); }
+.md3 { background: linear-gradient(135deg, var(--yellow), #a07010); }
+.room-arrow { color: var(--border); font-size: 18px; transition: all 0.2s; }
+.room-card:hover .room-arrow { color: var(--primary); transform: translateX(3px); }
+.empty-state { grid-column: 1/-1; padding: 48px; text-align: center; background: var(--surface); border: 1px dashed var(--border); border-radius: 16px; color: var(--muted); }
+.empty-state h3 { font-size: 16px; color: var(--text); margin: 12px 0 6px; }
+
+/* ── Join Request Button ── */
+.join-request-btn {
+  width: 100%;
+  padding: 8px 14px;
+  border-radius: 10px;
+  border: 1.5px solid rgba(168,85,247,0.5);
+  background: rgba(168,85,247,0.08);
+  color: #a855f7;
+  font-size: 12.5px;
+  font-weight: 600;
+  font-family: 'DM Sans', sans-serif;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  transition: all 0.2s;
+  margin-top: 4px;
+}
+.join-request-btn:hover {
+  background: rgba(168,85,247,0.18);
+  border-color: #a855f7;
+  transform: translateY(-1px);
+}
+.join-request-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+  transform: none;
+}
+.join-request-btn.pending {
+  border-color: rgba(240,192,64,0.5);
+  background: rgba(240,192,64,0.08);
+  color: var(--yellow);
+}
+.join-request-btn.pending:hover {
+  background: rgba(240,192,64,0.15);
+  border-color: var(--yellow);
+}
+.join-request-btn.rejected {
+  border-color: rgba(240,84,84,0.4);
+  background: rgba(240,84,84,0.06);
+  color: var(--red);
+}
+
+/* ── Unread badge ── */
+.unread-badge {
+  display: inline-flex; align-items: center; justify-content: center;
+  min-width: 20px; height: 20px; padding: 0 6px;
+  background: var(--red); color: #fff;
+  font-size: 11px; font-weight: 700; border-radius: 10px; line-height: 1;
+  box-shadow: 0 2px 8px rgba(240,84,84,0.4);
+  animation: badgePop 0.3s cubic-bezier(0.34,1.56,0.64,1);
+}
+@keyframes badgePop { from{transform:scale(0);opacity:0} to{transform:scale(1);opacity:1} }
+
+/* ── DM slideshow status dots ── */
+.dm-status { position: absolute; bottom: 0; right: 0; width: 11px; height: 11px; border-radius: 50%; border: 2px solid #1c2733; }
+.online  { background: #4dcd6e; }
+.offline { background: #7b9ab0; }
+
+/* ── Pending Approvals Panel ── */
+.approvals-panel {
+  background: var(--surface);
+  border: 1px solid rgba(240,192,64,0.3);
+  border-radius: 16px;
+  padding: 18px 20px;
+  margin-bottom: 24px;
+}
+.approvals-panel-header {
+  display: flex; align-items: center; gap: 10px;
+  margin-bottom: 16px;
+}
+.approvals-panel-header h3 {
+  font-size: 14px; font-weight: 700; color: var(--yellow);
+  display: flex; align-items: center; gap: 8px;
+}
+.approvals-badge {
+  background: var(--yellow); color: #1a1a1a;
+  font-size: 11px; font-weight: 800;
+  border-radius: 10px; padding: 1px 7px; line-height: 1.6;
+}
+.approval-card {
+  display: flex; align-items: center; gap: 12px;
+  padding: 10px 14px;
+  background: var(--surface2);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  margin-bottom: 8px;
+  animation: slideIn 0.25s ease;
+}
+@keyframes slideIn { from{opacity:0;transform:translateY(-8px)} to{opacity:1;transform:translateY(0)} }
+.approval-card:last-child { margin-bottom: 0; }
+.approval-avatar {
+  width: 36px; height: 36px; border-radius: 50%;
+  background: linear-gradient(135deg, #a855f7, #6b21a8);
+  display: flex; align-items: center; justify-content: center;
+  font-size: 15px; font-weight: 700; color: #fff;
+  flex-shrink: 0;
+  overflow: hidden;
+}
+.approval-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.approval-info { flex: 1; }
+.approval-info strong { font-size: 13.5px; color: var(--text); display: block; }
+.approval-info span { font-size: 12px; color: var(--muted); }
+.approval-info em { color: #a855f7; font-style: normal; font-weight: 600; }
+.approval-actions { display: flex; gap: 6px; flex-shrink: 0; }
+
+/* ── Invitations Panel ── */
+.invitations-panel {
+  background: var(--surface);
+  border: 1px solid rgba(44,165,224,0.3);
+  border-radius: 16px;
+  padding: 18px 20px;
+  margin-bottom: 24px;
+}
+.invitations-panel-header {
+  display: flex; align-items: center; gap: 10px;
+  margin-bottom: 16px;
+}
+.invitations-panel-header h3 {
+  font-size: 14px; font-weight: 700; color: var(--primary);
+  display: flex; align-items: center; gap: 8px;
+}
+.invitations-badge {
+  background: var(--primary); color: #fff;
+  font-size: 11px; font-weight: 800;
+  border-radius: 10px; padding: 1px 7px; line-height: 1.6;
+}
+.invitation-card {
+  display: flex; align-items: center; gap: 12px;
+  padding: 10px 14px;
+  background: var(--surface2);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  margin-bottom: 8px;
+  animation: slideIn 0.25s ease;
+}
+.invitation-card:last-child { margin-bottom: 0; }
+.invitation-avatar {
+  width: 36px; height: 36px; border-radius: 50%;
+  background: linear-gradient(135deg, #2ca5e0, #1a5f8a);
+  display: flex; align-items: center; justify-content: center;
+  font-size: 15px; font-weight: 700; color: #fff;
+  flex-shrink: 0;
+  overflow: hidden;
+}
+.invitation-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.invitation-info { flex: 1; }
+.invitation-info strong { font-size: 13.5px; color: var(--text); display: block; }
+.invitation-info span { font-size: 12px; color: var(--muted); }
+.invitation-info em { color: var(--primary); font-style: normal; font-weight: 600; }
+.invitation-actions { display: flex; gap: 6px; flex-shrink: 0; }
+
+/* ── Create Room Modal ── */
+.modal-overlay {
+  position: fixed; inset: 0; background: rgba(0,0,0,0.6);
+  display: flex; align-items: center; justify-content: center;
+  z-index: 1000; backdrop-filter: blur(4px);
+}
+.modal-box {
+  background: var(--surface); border: 1px solid var(--border);
+  border-radius: 20px; padding: 28px; max-width: 440px; width: 90%;
+  box-shadow: 0 24px 64px rgba(0,0,0,0.5);
+  animation: modalIn 0.25s cubic-bezier(0.34,1.56,0.64,1);
+}
+@keyframes modalIn { from{opacity:0;transform:scale(0.92)} to{opacity:1;transform:scale(1)} }
+.modal-icon { font-size: 36px; text-align: center; margin-bottom: 8px; }
+.modal-title { font-size: 18px; font-weight: 700; text-align: center; margin-bottom: 4px; }
+.modal-body { font-size: 13px; color: var(--muted); text-align: center; margin-bottom: 20px; }
+.modal-form-group { margin-bottom: 14px; }
+.modal-form-group label {
+  display: block; font-size: 12px; font-weight: 600; color: var(--muted);
+  margin-bottom: 5px; text-transform: uppercase; letter-spacing: 0.5px;
+}
+.modal-form-group input,
+.modal-form-group textarea {
+  width: 100%; padding: 10px 14px; border-radius: 12px;
+  border: 1.5px solid var(--border); background: var(--bg);
+  color: var(--text); font-size: 14px; font-family: 'DM Sans', sans-serif;
+  outline: none; transition: border-color 0.2s, box-shadow 0.2s;
+}
+.modal-form-group input:focus,
+.modal-form-group textarea:focus {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px var(--primary-glow);
+}
+.modal-form-group textarea { resize: vertical; min-height: 60px; }
+.modal-actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 18px; }
+
+/* ── Create Room Button ── */
+.create-room-btn {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 7px 14px; border-radius: 10px;
+  border: 1.5px solid rgba(168,85,247,0.5);
+  background: rgba(168,85,247,0.08);
+  color: #a855f7; font-size: 12.5px; font-weight: 600;
+  font-family: 'DM Sans', sans-serif;
+  cursor: pointer; transition: all 0.2s;
+}
+.create-room-btn:hover {
+  background: rgba(168,85,247,0.18);
+  border-color: #a855f7;
+  transform: translateY(-1px);
+}
+
+/* ── Show More Button ── */
+.show-more-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+  padding: 10px 14px;
+  border-radius: 12px;
+  border: 1.5px dashed rgba(44,165,224,0.3);
+  background: rgba(44,165,224,0.04);
+  color: #2ca5e0;
+  font-size: 12.5px;
+  font-weight: 600;
+  font-family: 'DM Sans', sans-serif;
+  cursor: pointer;
+  transition: all 0.2s;
+  margin-top: 8px;
+}
+.show-more-btn:hover {
+  background: rgba(44,165,224,0.10);
+  border-color: #2ca5e0;
+  border-style: solid;
+}
+.show-more-btn .arrow {
+  display: inline-block;
+  transition: transform 0.2s;
+}
+.show-more-btn.expanded .arrow {
+  transform: rotate(180deg);
+}
+.rooms-grid .extra-item {
+  display: none !important;
+}
+.rooms-grid.show-all .extra-item {
+  display: block !important;
+}
+.rooms-grid.show-all .extra-item.room-card,
+.rooms-grid.show-all .extra-item .room-card {
+  display: flex !important;
+}
+
+/* ── Rooms Slideshow ── */
+.rooms-slideshow-container {
+  position: relative;
+  margin-bottom: 28px;
+}
+.rooms-slideshow {
+  display: flex;
+  gap: 16px;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  scroll-behavior: smooth;
+  padding: 10px 4px;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+.rooms-slideshow::-webkit-scrollbar {
+  display: none;
+}
+.room-slide {
+  flex-shrink: 0;
+  width: 200px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  padding: 16px;
+  text-decoration: none;
+  color: var(--text);
+  transition: all 0.25s cubic-bezier(0.4,0,0.2,1);
+  scroll-snap-align: start;
+  position: relative;
+}
+.room-slide:hover {
+  transform: translateY(-4px);
+  border-color: var(--primary);
+  box-shadow: var(--shadow);
+}
+.room-slide-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  margin-bottom: 12px;
+}
+.room-slide-icon {
+  width: 48px;
+  height: 48px;
+  border-radius: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 22px;
+  flex-shrink: 0;
+}
+.room-slide-icon img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 14px;
+}
+.room-slide-unread {
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  background: var(--red);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+  border-radius: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.room-slide-name {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--text);
+  margin-bottom: 6px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.room-slide-desc {
+  font-size: 12px;
+  color: var(--muted);
+  line-height: 1.4;
+  margin-bottom: 14px;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.room-slide-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-top: 12px;
+  border-top: 1px solid rgba(43,58,77,0.5);
+}
+.room-slide-members {
+  font-size: 12px;
+  color: var(--muted);
+}
+.room-slide-arrow {
+  font-size: 18px;
+  color: var(--primary);
+  transition: transform 0.2s;
+}
+.room-slide:hover .room-slide-arrow {
+  transform: translateX(3px);
+}
+.rooms-slide-btn {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: var(--surface2);
+  border: 1px solid var(--border);
+  color: var(--text);
+  font-size: 20px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: all 0.2s;
+  z-index: 2;
+}
+.rooms-slide-btn:hover {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: #fff;
+}
+.rooms-slide-prev { left: -14px; }
+.rooms-slide-next { right: -14px; }
+
+/* ── DM Slideshow (Auto Carousel) ── */
+.dm-slideshow-container {
+  position: relative;
+  margin-bottom: 20px;
+}
+.dm-slideshow {
+  display: flex;
+  gap: 12px;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  scroll-behavior: smooth;
+  padding: 10px 0;
+  scrollbar-width: none; /* Firefox */
+  -ms-overflow-style: none; /* IE */
+}
+.dm-slideshow::-webkit-scrollbar {
+  display: none;
+}
+.dm-slide {
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 12px 16px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  text-decoration: none;
+  color: var(--text);
+  transition: all 0.2s;
+  min-width: 90px;
+  scroll-snap-align: start;
+}
+.dm-slide:hover {
+  border-color: var(--primary);
+  background: var(--surface2);
+}
+.dm-slide.online {
+  border-color: rgba(77,205,110,0.4);
+}
+.dm-slide-avatar {
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 18px;
+  font-weight: 700;
+  color: #fff;
+  position: relative;
+  overflow: hidden;
+}
+.dm-slide-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.dm-slide-name {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text);
+  text-align: center;
+}
+.dm-slide-status {
+  font-size: 10px;
+  color: var(--muted);
+}
+.dm-slide.online .dm-slide-status {
+  color: var(--green);
+}
+.dm-slide-btn {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: var(--surface2);
+  border: 1px solid var(--border);
+  color: var(--text);
+  font-size: 18px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: all 0.2s;
+  z-index: 2;
+}
+.dm-slide-btn:hover {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: #fff;
+}
+.dm-slide-prev { left: -10px; }
+.dm-slide-next { right: -10px; }
+
+/* ── Room Search ── */
+.room-search-container {
+  margin-bottom: 20px;
+}
+.room-search-input {
+  width: 100%;
+  padding: 12px 16px 12px 44px;
+  border-radius: 14px;
+  border: 1.5px solid var(--border);
+  background: var(--surface2);
+  color: var(--text);
+  font-size: 14px;
+  font-family: 'DM Sans', sans-serif;
+  outline: none;
+  transition: border-color 0.2s, box-shadow 0.2s;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' fill='%237b9ab0' viewBox='0 0 24 24'%3E%3Cpath d='M21.71 20.29l-5.01-5.01C17.54 13.68 18 11.91 18 10c0-4.41-3.59-8-8-8S2 5.59 2 10s3.59 8 8 8c1.91 0 3.68-.46 5.28-1.29l5.01 5.01c.39.39 1.02.39 1.42 0 .39-.39.39-1.02 0-1.42zM10 16c-3.31 0-6-2.69-6-6s2.69-6 6-6 6 2.69 6 6-2.69 6-6 6z'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: 14px center;
+  background-size: 20px;
+}
+.room-search-input:focus {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px var(--primary-glow);
+}
+.room-search-input::placeholder {
+  color: var(--muted);
+}
+.no-results-message {
+  grid-column: 1/-1;
+  padding: 32px;
+  text-align: center;
+  color: var(--muted);
+}
+.no-results-message h3 {
+  color: var(--text);
+  margin-bottom: 8px;
+}
+</style>
+{% endblock %}
+
+{% block content %}
+<div style="padding-top:54px; min-height:100vh; background:radial-gradient(ellipse at 20% 20%, rgba(44,165,224,0.06) 0%, transparent 60%), var(--bg2);">
+
+  <div class="hero">
+    {% comment %} <div class="hero-badge">
+      <span class="hero-badge-dot"></span>
+      {{ online_count|default:"0" }} member{% if online_count != 1 %}s{% endif %} online
+    </div> {% endcomment %}
+    <h1>Welcome to <span>NexaChat</span></h1>
+<p style="white-space: nowrap;">
+  Choose a room and start chatting in real-time with your team.
+</p>
+    <div class="hero-stats">
+      <div class="stat">
+        <div class="stat-num">{{ rooms.count }}</div>
+        <div class="stat-label">Active Rooms</div>
+      </div>
+      <div class="stat">
+        <div class="stat-num">{{ online_count|default:"0" }}</div>
+        <div class="stat-label">Online Now</div>
+      </div>
+      <div class="stat">
+        <div class="stat-num">{{ messages_today|default:"0" }}</div>
+        <div class="stat-label">Messages Today</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="index-section">
+
+    {# ── Pending Approvals Panel (visible to room members) ── #}
+    {% if pending_approvals %}
+    <div class="approvals-panel" id="approvalsPanel">
+      <div class="approvals-panel-header">
+        <h3>
+          🔔 Pending Join Requests
+          <span class="approvals-badge" id="approvalsBadge">{{ pending_approvals|length }}</span>
+        </h3>
+      </div>
+      <div id="approvalsList">
+        {% for jr in pending_approvals %}
+        <div class="approval-card" id="approval-{{ jr.id }}">
+          <div class="approval-avatar">
+            {% if jr.user.avatar %}
+              <img src="{{ jr.user.avatar.url }}" alt="{{ jr.user.username }}">
+            {% else %}
+              {{ jr.user.username|first|upper }}
+            {% endif %}
+          </div>
+          <div class="approval-info">
+            <strong>{{ jr.user.username }}</strong>
+            <span>wants to join <em>{{ jr.room.name }}</em></span>
+          </div>
+          <div class="approval-actions">
+            <button class="btn btn-sm btn-primary"
+                    onclick="handleJoinRequest({{ jr.id }}, 'approve')">✓ Approve</button>
+            <button class="btn btn-sm"
+                    style="border-color:var(--red);color:var(--red);"
+                    onclick="handleJoinRequest({{ jr.id }}, 'reject')">✕ Reject</button>
+          </div>
+        </div>
+        {% endfor %}
+      </div>
+    </div>
+    {% endif %}
+
+    {# ── Pending Invitations Panel ── #}
+    {% if my_pending_invitations %}
+    <div class="invitations-panel" id="invitationsPanel">
+      <div class="invitations-panel-header">
+        <h3>
+          📩 Room Invitations
+          <span class="invitations-badge" id="invitationsBadge">{{ my_pending_invitations|length }}</span>
+        </h3>
+      </div>
+      <div id="invitationsList">
+        {% for inv in my_pending_invitations %}
+        <div class="invitation-card" id="invitation-{{ inv.id }}">
+          <div class="invitation-avatar">
+            {% if inv.invited_by.avatar %}
+              <img src="{{ inv.invited_by.avatar.url }}" alt="{{ inv.invited_by.username }}">
+            {% else %}
+              {{ inv.invited_by.username|first|upper }}
+            {% endif %}
+          </div>
+          <div class="invitation-info">
+            <strong>{{ inv.invited_by.username }}</strong>
+            <span>invited you to <em>{{ inv.room.name }}</em></span>
+          </div>
+          <div class="invitation-actions">
+            <button class="btn btn-sm btn-primary"
+                    onclick="handleInvitation({{ inv.id }}, 'accept')">✓ Accept</button>
+            <button class="btn btn-sm"
+                    style="border-color:var(--red);color:var(--red);"
+                    onclick="handleInvitation({{ inv.id }}, 'decline')">✕ Decline</button>
+          </div>
+        </div>
+        {% endfor %}
+      </div>
+    </div>
+    {% endif %}
+
+    {% comment %} {% with rooms.first as featured %}
+    {% if featured %}
+    <div class="section-header">
+      <div class="section-title">Featured Room</div>
+    </div>
+    <a href="{% url 'chat:room' featured.slug %}" class="featured-card">
+      <div class="featured-icon">
+        {% if featured.avatar %}
+          <img src="{{ featured.avatar.url }}" alt="{{ featured.name }}" style="width: 100%; height: 100%; object-fit: cover; border-radius: 18px;">
+        {% else %}
+          💬
+        {% endif %}
+      </div>
+      <div class="featured-info">
+        <h3># {{ featured.name }}</h3>
+        <p>{{ featured.description|default:"The main hub — say hello, share updates, and keep everyone in the loop." }}</p>
+        <div class="featured-meta">
+          <span class="meta-item">● {{ online_count|default:"0" }} online</span>
+          <span class="meta-item">· {{ messages_today|default:"0" }} messages today</span>
+        </div>
+      </div>
+    </a>
+    {% endif %}
+    {% endwith %} {% endcomment %}
+
+     <div class="room-search-container">
+      <input type="text" class="room-search-input" id="roomSearchInput" placeholder="Search rooms by name..." oninput="filterRooms(this.value)">
+    </div>
+
+    {# ── Create Room Options (Always Visible) ── #}
+    <div class="section-header" style="margin-top:32px;display:flex;justify-content:flex-end;">
+  
+  <div style="display:flex;gap:8px;">
+    <button class="create-room-btn"
+      onclick="openCreatePublicRoomModal()"
+      style="background:rgba(44,165,224,0.08);border-color:rgba(44,165,224,0.5);color:#2ca5e0;">
+      🌐 Public Room
+    </button>
+
+    <button class="create-room-btn"
+      onclick="openCreatePrivateRoomModal()">
+      🔒 Private Room
+    </button>
+  </div>
+
+</div>
+
+    {# ── All Public Rooms Slideshow ── #}
+    <div class="section-header" style="margin-top:32px;">
+      <div class="section-title">Public Rooms</div>
+      <span style="font-size:12px;color:var(--muted);">{{ rooms.count }} room{% if rooms.count != 1 %}s{% endif %}</span>
+    </div>
+
+    <div class="rooms-slideshow-container">
+      <div class="rooms-slideshow" id="roomsSlideshow">
+        {% for item in public_rooms_data %}
+          {% cycle 'icon-blue' 'icon-red' 'icon-green' 'icon-purple' 'icon-yellow' 'icon-pink' as icon_class silent %}
+          {% cycle '💬' '🔥' '🛠️' '🎯' '🌟' '⚡' as room_icon silent %}
+          <a href="{% url 'chat:room' item.room.slug %}" class="room-slide">
+            <div class="room-slide-header">
+              <div class="room-slide-icon {{ icon_class }}">
+                {% if item.room.avatar %}
+                  <img src="{{ item.room.avatar.url }}" alt="{{ item.room.name }}">
+                {% else %}
+                  {{ room_icon }}
+                {% endif %}
+              </div>
+              {% if item.unread > 0 %}
+                <span class="room-slide-unread">{{ item.unread }}</span>
+              {% endif %}
+            </div>
+            <div class="room-slide-name">{{ item.room.name }}</div>
+            <div class="room-slide-desc">{{ item.room.description|default:"Start chatting..."|truncatechars:40 }}</div>
+            <div class="room-slide-footer">
+              <span class="room-slide-members">
+                👥 {{ item.room.members.count }}
+                <span style="color:var(--green);margin-left:4px;">● {{ item.online_members }} online</span>
+              </span>
+              <span class="room-slide-arrow">→</span>
+            </div>
+          </a>
+        {% empty %}
+          <div class="empty-state">
+            <div style="font-size:36px;">💬</div>
+            <h3>No rooms yet</h3>
+            <p>Create one from the Admin panel to get started.</p>
+          </div>
+        {% endfor %}
+      </div>
+      <button class="rooms-slide-btn rooms-slide-prev" onclick="moveRoomsSlide(-1)">‹</button>
+      <button class="rooms-slide-btn rooms-slide-next" onclick="moveRoomsSlide(1)">›</button>
+    </div>
+
+    
+
+    {# ── My Private Groups (member) ── #}
+    {% if private_groups_data %}
+    <div class="section-header" style="margin-top:24px;">
+      <div class="section-title">My Private Groups</div>
+      <span style="font-size:12px;color:var(--muted);">Only you and members can see these</span>
+    </div>
+    <div class="rooms-grid" id="privateGroupsGrid">
+      {% for item in private_groups_data %}
+        {% cycle 'icon-blue' 'icon-red' 'icon-green' 'icon-purple' 'icon-yellow' 'icon-pink' as my_private_icon_class silent %}
+        {% cycle '👥' '🔐' '🛡️' '💬' '🌟' '⚡' as my_private_icon_emoji silent %}
+        <div style="position:relative;" class="{% if forloop.counter > 6 %}extra-item{% endif %}">
+          <a href="{% url 'chat:room' item.room.slug %}" class="room-card private-group">
+            <div class="room-top">
+              <div class="room-icon-wrap {{ my_private_icon_class }}">
+                {% if item.room.avatar %}
+                  <img src="{{ item.room.avatar.url }}" alt="{{ item.room.name }}" style="width: 100%; height: 100%; object-fit: cover; border-radius: 14px;">
+                {% else %}
+                  {{ my_private_icon_emoji }}
+                {% endif %}
+              </div>
+              <div class="room-tags">
+                <span class="room-tag tag-private">Private</span>
+                {% if item.unread > 0 %}
+                  <span class="unread-badge">{{ item.unread }}</span>
+                {% endif %}
+              </div>
+            </div>
+            <div>
+              <p class="room-name">{{ item.room.name }}</p>
+              <p class="room-desc">{{ item.room.description|default:"Private group chat" }}</p>
+            </div>
+            <div class="room-footer">
+              <div class="room-members">
+                <div class="member-dots">
+                  {% for member in item.room.members.all|slice:":3" %}
+                    <div class="member-dot md{{ forloop.counter }}">{{ member.username|first|upper }}</div>
+                  {% endfor %}
+                </div>
+                {{ item.room.members.count }} member{% if item.room.members.count != 1 %}s{% endif %}
+                <span style="color:var(--green);margin-left:6px;">● {{ item.online_members }} online</span>
+              </div>
+              <span class="room-arrow">→</span>
+            </div>
+          </a>
+          {% if item.room.admin == request.user %}
+            <a href="{% url 'chat:room_settings' item.room.slug %}" class="room-settings-btn" title="Room Settings">⚙️</a>
+          {% endif %}
+        </div>
+      {% endfor %}
+    </div>
+    {% if private_groups_data|length > 6 %}
+      <button class="show-more-btn" onclick="toggleSection('privateGroupsGrid', this)">
+        Show {{ private_groups_data|length|add:"-6" }} more group{{ private_groups_data|length|add:"-6"|pluralize }} <span class="arrow">▼</span>
+      </button>
+    {% endif %}
+    {% endif %}
+
+    {# ── Discoverable Private Groups (non-member) ── #}
+    {% if discoverable_groups_data %}
+    <div class="section-header" style="margin-top:32px;">
+      <div class="section-title">🔐 Private Groups</div>
+      <span style="font-size:12px;color:var(--muted);">Request to join</span>
+    </div>
+    <div class="rooms-grid" id="discoverableGrid">
+      {% for item in discoverable_groups_data %}
+        {% cycle 'icon-blue' 'icon-red' 'icon-green' 'icon-purple' 'icon-yellow' 'icon-pink' as private_icon_class silent %}
+        {% cycle '🔒' '🛡️' '🔐' '⚡' '🌟' '💎' as private_icon_emoji silent %}
+        <div class="room-card locked-room{% if forloop.counter > 6 %} extra-item{% endif %}" id="locked-room-{{ item.room.slug }}">
+          <div class="room-top">
+            <div class="room-icon-wrap {{ private_icon_class }}">
+              {% if item.room.avatar %}
+                <img src="{{ item.room.avatar.url }}" alt="{{ item.room.name }}" style="width: 100%; height: 100%; object-fit: cover; border-radius: 14px;">
+              {% else %}
+                {{ private_icon_emoji }}
+              {% endif %}
+            </div>
+            <div class="room-tags">
+              {% if item.has_pending %}
+                <span class="room-tag tag-pending">⏳ Pending</span>
+              {% elif item.was_rejected %}
+                <span class="room-tag tag-rejected">✕ Rejected</span>
+              {% else %}
+                <span class="room-tag tag-locked">Locked</span>
+              {% endif %}
+            </div>
+          </div>
+          <div>
+            <p class="room-name">{{ item.room.name }}</p>
+            <p class="room-desc">{{ item.room.description|default:"Private group — request to join" }}</p>
+          </div>
+          <div class="room-footer" style="flex-direction:column;align-items:stretch;gap:8px;">
+            <div class="room-members">
+              <div class="member-dots">
+                {% for member in item.room.members.all|slice:":3" %}
+                  <div class="member-dot md{{ forloop.counter }}">{{ member.username|first|upper }}</div>
+                {% endfor %}
+              </div>
+              {{ item.room.members.count }} member{% if item.room.members.count != 1 %}s{% endif %}
+              <span style="color:var(--green);margin-left:6px;">● {{ item.online_members }} online</span>
+            </div>
+            {% if item.has_pending %}
+              <button class="join-request-btn pending"
+                      onclick="cancelJoinRequest('{{ item.room.slug }}', this)">
+                ⏳ Request Sent — Cancel
+              </button>
+            {% elif item.was_rejected %}
+              <button class="join-request-btn rejected"
+                      onclick="sendJoinRequest('{{ item.room.slug }}', this)">
+                ↩ Request Again
+              </button>
+            {% else %}
+              <button class="join-request-btn"
+                      onclick="sendJoinRequest('{{ item.room.slug }}', this)">
+                🔓 Request to Join
+              </button>
+            {% endif %}
+          </div>
+        </div>
+      {% endfor %}
+    </div>
+    {% if discoverable_groups_data|length > 6 %}
+      <button class="show-more-btn" onclick="toggleSection('discoverableGrid', this)">
+        Show {{ discoverable_groups_data|length|add:"-6" }} more group{{ discoverable_groups_data|length|add:"-6"|pluralize }} <span class="arrow">▼</span>
+      </button>
+    {% endif %}
+    {% endif %}
+
+    {# ── Direct Messages ── #}
+    {% if request.user.is_authenticated %}
+    <div class="section-header" style="margin-top:32px;">
+      <div class="section-title">Direct Messages</div>
+      <span style="font-size:12px;color:var(--muted);">All Members</span>
+    </div>
+    {# ── User Slideshow (Auto Carousel) ── #}
+    <div class="dm-slideshow-container">
+      <div class="dm-slideshow" id="dmSlideshow">
+        {% for u in all_users %}
+          {% cycle 'icon-blue' 'icon-green' 'icon-purple' 'icon-yellow' 'icon-pink' as slide_color silent %}
+          <a href="{% url 'chat:dm' u.username %}" class="dm-slide {% if u.is_online %}online{% endif %}">
+            <div class="dm-slide-avatar {{ slide_color }}">
+              {% if u.avatar %}
+                <img src="{{ u.avatar.url }}" alt="{{ u.username }}">
+              {% else %}
+                {{ u.username|first|upper }}
+              {% endif %}
+              <span class="dm-status {% if u.is_online %}online{% else %}offline{% endif %}"></span>
+            </div>
+            <div class="dm-slide-name">{{ u.username }}</div>
+            <div class="dm-slide-status">{% if u.is_online %}online{% else %}{{ u.get_last_seen_text }}{% endif %}</div>
+          </a>
+        {% endfor %}
+      </div>
+      <button class="dm-slide-btn dm-slide-prev" onclick="moveSlide(-1)">‹</button>
+      <button class="dm-slide-btn dm-slide-next" onclick="moveSlide(1)">›</button>
+    </div>
+
+    {% endif %}
+
+    
+  </div>
+</div>
+
+{# ── Create Private Room Modal ── #}
+<div id="createPrivateRoomModal" class="modal-overlay" style="display:none;" onclick="closeCreatePrivateRoomModal(event)">
+  <div class="modal-box" onclick="event.stopPropagation()">
+    <div class="modal-icon">🔒</div>
+    <h3 class="modal-title">Create Private Room</h3>
+    <p class="modal-body">Create a private group where only invited members can chat.</p>
+    <form id="createPrivateRoomForm" onsubmit="submitCreatePrivateRoom(event)">
+      {% csrf_token %}
+      <div class="modal-form-group">
+        <label for="privateRoomName">Room Name</label>
+        <input type="text" id="privateRoomName" name="name" placeholder="e.g. Project Alpha" maxlength="100" required minlength="3">
+      </div>
+      <div class="modal-form-group">
+        <label for="privateRoomDesc">Description (optional)</label>
+        <textarea id="privateRoomDesc" name="description" placeholder="What is this room about?"></textarea>
+      </div>
+      <div class="modal-actions">
+        <button type="button" class="btn" onclick="closeCreatePrivateRoomModal()">Cancel</button>
+        <button type="submit" class="btn btn-primary" id="createPrivateRoomSubmitBtn">Create Room</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+{# ── Create Public Room Modal ── #}
+<div id="createPublicRoomModal" class="modal-overlay" style="display:none;" onclick="closeCreatePublicRoomModal(event)">
+  <div class="modal-box" onclick="event.stopPropagation()">
+    <div class="modal-icon">🌐</div>
+    <h3 class="modal-title">Create Public Room</h3>
+    <p class="modal-body">Create a public room anyone can join and chat.</p>
+    <form id="createPublicRoomForm" onsubmit="submitCreatePublicRoom(event)">
+      {% csrf_token %}
+      <div class="modal-form-group">
+        <label for="publicRoomName">Room Name</label>
+        <input type="text" id="publicRoomName" name="name" placeholder="e.g. General Chat" maxlength="100" required minlength="3">
+      </div>
+      <div class="modal-form-group">
+        <label for="publicRoomDesc">Description (optional)</label>
+        <textarea id="publicRoomDesc" name="description" placeholder="What is this room about?"></textarea>
+      </div>
+      <div class="modal-actions">
+        <button type="button" class="btn" onclick="closeCreatePublicRoomModal()">Cancel</button>
+        <button type="submit" class="btn btn-primary" id="createPublicRoomSubmitBtn">Create Room</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+{# ── Toast Container ── #}
+<div id="toastContainer" style="position:fixed;top:64px;right:16px;z-index:999;display:flex;flex-direction:column;gap:8px;"></div>
+
+{% endblock %}
+
+{% block extra_js %}
+<script>
+const CSRF_TOKEN = "{{ csrf_token }}";
+
+// ── Theme Toggle for Index Page ─────────────────────────────────────
+const themeBtn = document.getElementById('themeBtn');
+
+// Load saved theme
+const savedTheme = localStorage.getItem('chat-theme') || 'dark';
+if (savedTheme === 'light') document.body.classList.add('light-mode');
+updateThemeBtn();
+
+function updateThemeBtn() {
+  if (themeBtn) {
+    const isLight = document.body.classList.contains('light-mode');
+    themeBtn.textContent = isLight ? '☀️' : '🌙';
+    themeBtn.title = isLight ? 'Switch to Dark Mode' : 'Switch to Light Mode';
+  }
+}
+
+if (themeBtn) {
+  themeBtn.addEventListener('click', () => {
+    document.body.classList.toggle('light-mode');
+    const theme = document.body.classList.contains('light-mode') ? 'light' : 'dark';
+    localStorage.setItem('chat-theme', theme);
+    updateThemeBtn();
+    showToast('Theme', theme === 'light' ? '☀️ Light mode on' : '🌙 Dark mode on');
+  });
+}
+
+// ── DM Slideshow (Auto Carousel) ──────────────────────────────────────
+let slideIndex = 0;
+let slideInterval;
+const slideDelay = 3000; // 3 seconds
+
+function initSlideshow() {
+  const slideshow = document.getElementById('dmSlideshow');
+  if (!slideshow || slideshow.children.length === 0) return;
+
+  const slides = slideshow.querySelectorAll('.dm-slide');
+  if (slides.length <= 5) return; // Don't auto-scroll if few users
+
+  // Enable mouse scroll for DMs
+  enableDMMouseScroll(slideshow);
+
+  // Start auto-slideshow
+  startSlideshow();
+
+  // Pause on hover
+  slideshow.addEventListener('mouseenter', stopSlideshow);
+  slideshow.addEventListener('mouseleave', startSlideshow);
+
+  // Pause on manual interaction
+  const prevBtn = document.querySelector('.dm-slide-prev');
+  const nextBtn = document.querySelector('.dm-slide-next');
+  if (prevBtn) prevBtn.addEventListener('click', () => {
+    stopSlideshow();
+    setTimeout(startSlideshow, 5000); // Resume after 5 seconds
+  });
+  if (nextBtn) nextBtn.addEventListener('click', () => {
+    stopSlideshow();
+    setTimeout(startSlideshow, 5000); // Resume after 5 seconds
+  });
+}
+
+function startSlideshow() {
+  stopSlideshow();
+  slideInterval = setInterval(() => moveSlide(1), slideDelay);
+}
+
+function stopSlideshow() {
+  if (slideInterval) clearInterval(slideInterval);
+}
+
+function moveSlide(direction) {
+  const slideshow = document.getElementById('dmSlideshow');
+  if (!slideshow) return;
+
+  const slides = slideshow.querySelectorAll('.dm-slide');
+  if (slides.length === 0) return;
+
+  slideIndex += direction;
+
+  // Loop around
+  if (slideIndex < 0) slideIndex = slides.length - 1;
+  if (slideIndex >= slides.length) slideIndex = 0;
+
+  // Scroll to the slide
+  const slideWidth = slides[0].offsetWidth + 10; // width + gap
+  slideshow.scrollTo({
+    left: slideIndex * slideWidth,
+    behavior: 'smooth'
+  });
+}
+
+function enableDMMouseScroll(slideshow) {
+  let isDown = false;
+  let startX;
+  let scrollLeft;
+
+  slideshow.addEventListener('mousedown', (e) => {
+    isDown = true;
+    slideshow.style.cursor = 'grabbing';
+    startX = e.pageX - slideshow.offsetLeft;
+    scrollLeft = slideshow.scrollLeft;
+    stopSlideshow(); // Stop auto-scroll on mouse interaction
+  });
+
+  slideshow.addEventListener('mouseleave', () => {
+    isDown = false;
+    slideshow.style.cursor = 'grab';
+  });
+
+  slideshow.addEventListener('mouseup', () => {
+    isDown = false;
+    slideshow.style.cursor = 'grab';
+    // Resume auto-scroll after 3 seconds of inactivity
+    setTimeout(() => {
+      if (!isDown && slideInterval) {
+        startSlideshow();
+      }
+    }, 3000);
+  });
+
+  slideshow.addEventListener('mousemove', (e) => {
+    if (!isDown) return;
+    e.preventDefault();
+    const x = e.pageX - slideshow.offsetLeft;
+    const walk = (x - startX) * 2; // Scroll speed
+    slideshow.scrollLeft = scrollLeft - walk;
+  });
+
+  // Enable regular mouse wheel scrolling
+  slideshow.addEventListener('wheel', (e) => {
+    e.preventDefault();
+    const delta = e.deltaY;
+    slideshow.scrollLeft += delta;
+    stopSlideshow(); // Stop auto-scroll on wheel interaction
+    
+    // Resume auto-scroll after 3 seconds
+    clearTimeout(slideshow.wheelTimeout);
+    slideshow.wheelTimeout = setTimeout(() => {
+      if (slideInterval) {
+        startSlideshow();
+      }
+    }, 3000);
+  });
+
+  // Set grab cursor
+  slideshow.style.cursor = 'grab';
+  console.log('DM mouse scroll enabled');
+}
+
+// ── Rooms Slideshow Navigation ─────────────────────────────────────────
+let roomsSlideIndex = 0;
+let roomsSlideInterval;
+let roomsSlideDelay = 4000; // 4 seconds for auto-scroll
+let isAutoScrolling = false;
+
+function moveRoomsSlide(direction) {
+  const slideshow = document.getElementById('roomsSlideshow');
+  if (!slideshow) return;
+
+  const slides = slideshow.querySelectorAll('.room-slide');
+  if (slides.length === 0) return;
+
+  roomsSlideIndex += direction;
+  if (roomsSlideIndex < 0) roomsSlideIndex = slides.length - 1; // Loop to end
+  if (roomsSlideIndex > slides.length - 1) roomsSlideIndex = 0; // Loop to start
+
+  // Scroll to the slide
+  const slideWidth = slides[0].offsetWidth + 16; // width + gap
+  slideshow.scrollTo({
+    left: roomsSlideIndex * slideWidth,
+    behavior: 'smooth'
+  });
+}
+
+function initRoomsSlideshow() {
+  const slideshow = document.getElementById('roomsSlideshow');
+  if (!slideshow || slideshow.children.length === 0) return;
+
+  const slides = slideshow.querySelectorAll('.room-slide');
+  if (slides.length <= 3) return; // Don't auto-scroll if few rooms
+
+  // Enable mouse scroll
+  enableMouseScroll(slideshow);
+
+  // Start auto-scroll (right to left)
+  startRoomsAutoScroll();
+
+  // Pause on hover
+  slideshow.addEventListener('mouseenter', stopRoomsAutoScroll);
+  slideshow.addEventListener('mouseleave', startRoomsAutoScroll);
+
+  // Pause on manual interaction
+  const prevBtn = document.querySelector('.rooms-slide-prev');
+  const nextBtn = document.querySelector('.rooms-slide-next');
+  if (prevBtn) prevBtn.addEventListener('click', () => {
+    stopRoomsAutoScroll();
+    setTimeout(startRoomsAutoScroll, 5000); // Resume after 5 seconds
+  });
+  if (nextBtn) nextBtn.addEventListener('click', () => {
+    stopRoomsAutoScroll();
+    setTimeout(startRoomsAutoScroll, 5000); // Resume after 5 seconds
+  });
+}
+
+function startRoomsAutoScroll() {
+  stopRoomsAutoScroll();
+  isAutoScrolling = true;
+  roomsSlideInterval = setInterval(() => {
+    moveRoomsSlide(1); // Auto-scroll right to left (next slide)
+  }, roomsSlideDelay);
+  console.log('Auto-scroll started for rooms slideshow');
+}
+
+function stopRoomsAutoScroll() {
+  isAutoScrolling = false;
+  if (roomsSlideInterval) {
+    clearInterval(roomsSlideInterval);
+    roomsSlideInterval = null;
+  }
+  console.log('Auto-scroll stopped for rooms slideshow');
+}
+
+function enableMouseScroll(slideshow) {
+  let isDown = false;
+  let startX;
+  let scrollLeft;
+
+  slideshow.addEventListener('mousedown', (e) => {
+    isDown = true;
+    slideshow.style.cursor = 'grabbing';
+    startX = e.pageX - slideshow.offsetLeft;
+    scrollLeft = slideshow.scrollLeft;
+    stopRoomsAutoScroll(); // Stop auto-scroll on mouse interaction
+  });
+
+  slideshow.addEventListener('mouseleave', () => {
+    isDown = false;
+    slideshow.style.cursor = 'grab';
+  });
+
+  slideshow.addEventListener('mouseup', () => {
+    isDown = false;
+    slideshow.style.cursor = 'grab';
+    // Resume auto-scroll after 3 seconds of inactivity
+    setTimeout(() => {
+      if (!isDown && !isAutoScrolling) {
+        startRoomsAutoScroll();
+      }
+    }, 3000);
+  });
+
+  slideshow.addEventListener('mousemove', (e) => {
+    if (!isDown) return;
+    e.preventDefault();
+    const x = e.pageX - slideshow.offsetLeft;
+    const walk = (x - startX) * 2; // Scroll speed
+    slideshow.scrollLeft = scrollLeft - walk;
+  });
+
+  // Enable regular mouse wheel scrolling
+  slideshow.addEventListener('wheel', (e) => {
+    e.preventDefault();
+    const delta = e.deltaY;
+    slideshow.scrollLeft += delta;
+    stopRoomsAutoScroll(); // Stop auto-scroll on wheel interaction
+    
+    // Resume auto-scroll after 3 seconds
+    clearTimeout(slideshow.wheelTimeout);
+    slideshow.wheelTimeout = setTimeout(() => {
+      if (!isAutoScrolling) {
+        startRoomsAutoScroll();
+      }
+    }, 3000);
+  });
+
+  // Set grab cursor
+  slideshow.style.cursor = 'grab';
+}
+
+// Ensure auto-scroll stays active - periodic check
+setInterval(() => {
+  const slideshow = document.getElementById('roomsSlideshow');
+  if (slideshow && !isAutoScrolling) {
+    const slides = slideshow.querySelectorAll('.room-slide');
+    if (slides.length > 3) {
+      console.log('Restarting auto-scroll for rooms slideshow');
+      startRoomsAutoScroll();
+    }
+  }
+}, 10000); // Check every 10 seconds
+
+// Initialize on load
+document.addEventListener('DOMContentLoaded', () => {
+  initSlideshow();
+  initRoomsSlideshow();
+});
+
+// ── Toggle Show More ──────────────────────────────────────────────────
+function toggleSection(gridId, btn) {
+  const grid = document.getElementById(gridId);
+  if (!grid) return;
+  grid.classList.toggle('show-all');
+  btn.classList.toggle('expanded');
+  const isExpanded = grid.classList.contains('show-all');
+  const arrow = btn.querySelector('.arrow');
+  // Update text: keep the arrow span, replace the text before it
+  const textNode = btn.childNodes[0];
+  if (textNode && textNode.nodeType === Node.TEXT_NODE) {
+    textNode.textContent = isExpanded ? 'Show less ' : 'Show more ';
+  } else if (textNode) {
+    // Fallback: rebuild button content
+    const arrowEl = btn.querySelector('.arrow');
+    btn.textContent = '';
+    btn.appendChild(document.createTextNode(isExpanded ? 'Show less ' : 'Show more '));
+    if (arrowEl) btn.appendChild(arrowEl);
+  }
+}
+
+// ── Toast ──────────────────────────────────────────────────────────
+function showToast(title, body, type) {
+  const c = document.getElementById('toastContainer');
+  const t = document.createElement('div');
+  const colors = {success: 'var(--green)', error: 'var(--red)', info: 'var(--primary)', warning: 'var(--yellow)'};
+  const borderColor = colors[type] || colors.info;
+  t.style.cssText = `background:var(--surface);border:1px solid var(--border);border-left:3px solid ${borderColor};border-radius:12px;padding:10px 14px;min-width:230px;max-width:300px;font-size:13px;box-shadow:var(--shadow);animation:toastIn 0.25s cubic-bezier(0.34,1.56,0.64,1);`;
+  t.innerHTML = `<div style="font-weight:700;color:${borderColor};margin-bottom:2px;font-size:13px;">${title}</div>
+                 <div style="color:var(--text2);font-size:12.5px;">${body}</div>`;
+  c.appendChild(t);
+  setTimeout(() => { t.style.opacity='0'; t.style.transform='translateX(20px)'; t.style.transition='all 0.3s'; }, 3500);
+  setTimeout(() => t.remove(), 3800);
+}
+
+// ── Send Join Request ──────────────────────────────────────────────
+async function sendJoinRequest(roomSlug, btn) {
+  btn.disabled = true;
+  btn.textContent = '⏳ Sending...';
+  try {
+    const res = await fetch(`/room/${roomSlug}/join-request/`, {
+      method: 'POST',
+      headers: { 'X-CSRFToken': CSRF_TOKEN },
+    });
+    const data = await res.json();
+    if (data.ok) {
+      btn.textContent = '⏳ Request Sent — Cancel';
+      btn.classList.add('pending');
+      btn.onclick = () => cancelJoinRequest(roomSlug, btn);
+      btn.disabled = false;
+
+      // Update tag
+      const card = btn.closest('.room-card');
+      if (card) {
+        const tag = card.querySelector('.room-tag');
+        if (tag) {
+          tag.className = 'room-tag tag-pending';
+          tag.textContent = '⏳ Pending';
+        }
+      }
+      showToast('✓ Request Sent', 'A room member will review your request.', 'success');
+    } else {
+      btn.disabled = false;
+      btn.textContent = '🔓 Request to Join';
+      showToast('Error', data.error || 'Something went wrong.', 'error');
+    }
+  } catch (e) {
+    btn.disabled = false;
+    btn.textContent = '🔓 Request to Join';
+    showToast('Error', 'Network error. Please try again.', 'error');
+  }
+}
+
+// ── Cancel Join Request ─────────────────────────────────────────────
+async function cancelJoinRequest(roomSlug, btn) {
+  btn.disabled = true;
+  try {
+    const res = await fetch(`/room/${roomSlug}/join-request/cancel/`, {
+      method: 'POST',
+      headers: { 'X-CSRFToken': CSRF_TOKEN },
+    });
+    const data = await res.json();
+    if (data.ok) {
+      btn.textContent = '🔓 Request to Join';
+      btn.classList.remove('pending');
+      btn.onclick = () => sendJoinRequest(roomSlug, btn);
+      btn.disabled = false;
+
+      const card = btn.closest('.room-card');
+      if (card) {
+        const tag = card.querySelector('.room-tag');
+        if (tag) {
+          tag.className = 'room-tag tag-locked';
+          tag.textContent = 'Locked';
+        }
+      }
+      showToast('Request Cancelled', 'Your join request has been cancelled.', 'info');
+    } else {
+      btn.disabled = false;
+      showToast('Error', data.error || 'Something went wrong.', 'error');
+    }
+  } catch (e) {
+    btn.disabled = false;
+    showToast('Error', 'Network error.', 'error');
+  }
+}
+
+// ── Handle Join Request (Approve / Reject) ──────────────────────────
+async function handleJoinRequest(requestId, action) {
+  const card = document.getElementById(`approval-${requestId}`);
+  if (card) {
+    card.style.opacity = '0.5';
+    card.style.pointerEvents = 'none';
+  }
+  try {
+    const res = await fetch(`/join-request/${requestId}/${action}/`, {
+      method: 'POST',
+      headers: { 'X-CSRFToken': CSRF_TOKEN },
+    });
+    const data = await res.json();
+    if (data.ok) {
+      if (card) {
+        card.style.transition = 'all 0.3s';
+        card.style.transform = 'scale(0.95)';
+        card.style.opacity = '0';
+        setTimeout(() => card.remove(), 300);
+      }
+      const verb = action === 'approve' ? 'approved ✓' : 'rejected ✕';
+      const type = action === 'approve' ? 'success' : 'info';
+      showToast(`Request ${verb}`, `${data.username} has been ${action === 'approve' ? 'added to the room' : 'rejected'}.`, type);
+
+      // Update badge count
+      setTimeout(() => {
+        const remaining = document.querySelectorAll('[id^="approval-"]').length;
+        const badge = document.getElementById('approvalsBadge');
+        if (badge) badge.textContent = remaining;
+        if (remaining === 0) {
+          const panel = document.getElementById('approvalsPanel');
+          if (panel) {
+            panel.style.transition = 'all 0.4s';
+            panel.style.opacity = '0';
+            setTimeout(() => panel.remove(), 400);
+          }
+        }
+      }, 350);
+    } else {
+      if (card) { card.style.opacity = '1'; card.style.pointerEvents = ''; }
+      showToast('Error', data.error || 'Something went wrong.', 'error');
+    }
+  } catch (e) {
+    if (card) { card.style.opacity = '1'; card.style.pointerEvents = ''; }
+    showToast('Error', 'Network error.', 'error');
+  }
+}
+
+// ── Create Private Room Modal ──────────────────────────────────────
+function openCreatePrivateRoomModal() {
+  document.getElementById('createPrivateRoomModal').style.display = 'flex';
+  document.getElementById('privateRoomName').focus();
+}
+
+function closeCreatePrivateRoomModal(e) {
+  if (e && e.target !== e.currentTarget) return;
+  document.getElementById('createPrivateRoomModal').style.display = 'none';
+  document.getElementById('createPrivateRoomForm').reset();
+}
+
+async function submitCreatePrivateRoom(e) {
+  e.preventDefault();
+  const btn = document.getElementById('createPrivateRoomSubmitBtn');
+  const origText = btn.textContent;
+  btn.disabled = true;
+  btn.textContent = 'Creating...';
+
+  try {
+    const form = document.getElementById('createPrivateRoomForm');
+    const formData = new FormData(form);
+
+    const res = await fetch('/create-room/', {
+      method: 'POST',
+      headers: { 'X-CSRFToken': CSRF_TOKEN },
+      body: formData,
+    });
+    const data = await res.json();
+    if (data.ok) {
+      closeCreatePrivateRoomModal();
+      showToast('Room Created!', data.message, 'success');
+      setTimeout(() => {
+        window.location.href = `/room/${data.room_slug}/`;
+      }, 800);
+    } else {
+      btn.disabled = false;
+      btn.textContent = origText;
+      showToast('Error', data.error || 'Something went wrong.', 'error');
+    }
+  } catch (err) {
+    btn.disabled = false;
+    btn.textContent = origText;
+    showToast('Error', 'Network error. Please try again.', 'error');
+  }
+}
+
+// ── Create Public Room Modal ──────────────────────────────────────
+function openCreatePublicRoomModal() {
+  document.getElementById('createPublicRoomModal').style.display = 'flex';
+  document.getElementById('publicRoomName').focus();
+}
+
+function closeCreatePublicRoomModal(e) {
+  if (e && e.target !== e.currentTarget) return;
+  document.getElementById('createPublicRoomModal').style.display = 'none';
+  document.getElementById('createPublicRoomForm').reset();
+}
+
+async function submitCreatePublicRoom(e) {
+  e.preventDefault();
+  const btn = document.getElementById('createPublicRoomSubmitBtn');
+  const origText = btn.textContent;
+  btn.disabled = true;
+  btn.textContent = 'Creating...';
+
+  try {
+    const form = document.getElementById('createPublicRoomForm');
+    const formData = new FormData(form);
+
+    const res = await fetch('/create-public-room/', {
+      method: 'POST',
+      headers: { 'X-CSRFToken': CSRF_TOKEN },
+      body: formData,
+    });
+    const data = await res.json();
+    if (data.ok) {
+      closeCreatePublicRoomModal();
+      showToast('Room Created!', data.message, 'success');
+      setTimeout(() => {
+        window.location.href = `/room/${data.room_slug}/`;
+      }, 800);
+    } else {
+      btn.disabled = false;
+      btn.textContent = origText;
+      showToast('Error', data.error || 'Something went wrong.', 'error');
+    }
+  } catch (err) {
+    btn.disabled = false;
+    btn.textContent = origText;
+    showToast('Error', 'Network error. Please try again.', 'error');
+  }
+}
+
+// ── Handle Invitation (Accept / Decline) ────────────────────────────
+async function handleInvitation(invitationId, action) {
+  const card = document.getElementById(`invitation-${invitationId}`);
+  if (card) {
+    card.style.opacity = '0.5';
+    card.style.pointerEvents = 'none';
+  }
+  try {
+    const res = await fetch(`/invitation/${invitationId}/${action}/`, {
+      method: 'POST',
+      headers: { 'X-CSRFToken': CSRF_TOKEN },
+    });
+    const data = await res.json();
+    if (data.ok) {
+      if (card) {
+        card.style.transition = 'all 0.3s';
+        card.style.transform = 'scale(0.95)';
+        card.style.opacity = '0';
+        setTimeout(() => card.remove(), 300);
+      }
+
+      if (action === 'accept') {
+        showToast('Invitation Accepted', `You joined "${data.room_name}"!`, 'success');
+        setTimeout(() => {
+          window.location.href = `/room/${data.room_slug}/`;
+        }, 1000);
+      } else {
+        showToast('Invitation Declined', 'You declined the invitation.', 'info');
+      }
+
+      // Update badge count
+      setTimeout(() => {
+        const remaining = document.querySelectorAll('[id^="invitation-"]').length;
+        const badge = document.getElementById('invitationsBadge');
+        if (badge) badge.textContent = remaining;
+        if (remaining === 0) {
+          const panel = document.getElementById('invitationsPanel');
+          if (panel) {
+            panel.style.transition = 'all 0.4s';
+            panel.style.opacity = '0';
+            setTimeout(() => panel.remove(), 400);
+          }
+        }
+      }, 350);
+    } else {
+      if (card) { card.style.opacity = '1'; card.style.pointerEvents = ''; }
+      showToast('Error', data.error || 'Something went wrong.', 'error');
+    }
+  } catch (e) {
+    if (card) { card.style.opacity = '1'; card.style.pointerEvents = ''; }
+    showToast('Error', 'Network error.', 'error');
+  }
+}
+
+// ── Room Search Filter ───────────────────────────────────────────────
+function filterRooms(query) {
+  query = query.toLowerCase().trim();
+
+  // Filter room slides in the slideshow
+  const roomSlides = document.querySelectorAll('.room-slide');
+  let visibleSlides = 0;
+  roomSlides.forEach(slide => {
+    const roomName = slide.querySelector('.room-slide-name')?.textContent?.toLowerCase() || '';
+    const roomDesc = slide.querySelector('.room-slide-desc')?.textContent?.toLowerCase() || '';
+    
+    // More flexible search - handle common search terms
+    let matches = query === '';
+    if (!matches && query) {
+      // Direct name/desc match
+      matches = roomName.includes(query) || roomDesc.includes(query);
+      
+      // Handle common search terms
+      if (!matches) {
+        if (query.includes('public') || query.includes('room')) {
+          // If searching for "public", "room", etc., show all public rooms
+          matches = true;
+        }
+      }
+    }
+    
+    slide.style.display = matches ? '' : 'none';
+    if (matches) visibleSlides++;
+  });
+
+  // Show/hide slideshow navigation buttons based on visible slides
+  const slideshowContainer = document.querySelector('.rooms-slideshow-container');
+  if (slideshowContainer) {
+    const prevBtn = slideshowContainer.querySelector('.rooms-slide-prev');
+    const nextBtn = slideshowContainer.querySelector('.rooms-slide-next');
+    if (prevBtn) prevBtn.style.display = visibleSlides > 0 ? 'flex' : 'none';
+    if (nextBtn) nextBtn.style.display = visibleSlides > 0 ? 'flex' : 'none';
+  }
+
+  // Update slideshow container visibility
+  const slideshow = document.getElementById('roomsSlideshow');
+  if (slideshow) {
+    const hasVisibleChildren = Array.from(slideshow.children).some(c => c.style.display !== 'none');
+    slideshow.style.display = hasVisibleChildren ? '' : 'none';
+  }
+
+  // Filter private groups
+  const privateGroupCards = document.querySelectorAll('#privateGroupsGrid .room-card, #privateGroupsGrid > div');
+  let visiblePrivateGroups = 0;
+  privateGroupCards.forEach(card => {
+    const roomName = card.querySelector('.room-name')?.textContent?.toLowerCase() || '';
+    const roomDesc = card.querySelector('.room-desc')?.textContent?.toLowerCase() || '';
+    
+    // More flexible search - handle common search terms
+    let matches = query === '';
+    if (!matches && query) {
+      // Direct name/desc match
+      matches = roomName.includes(query) || roomDesc.includes(query);
+      
+      // Handle common search terms
+      if (!matches) {
+        if (query.includes('private') || query.includes('group') || query.includes('locked')) {
+          // If searching for "private", "group", "locked", etc., show all private groups
+          matches = true;
+        }
+      }
+    }
+    
+    card.style.display = matches ? '' : 'none';
+    if (matches) visiblePrivateGroups++;
+  });
+
+  // Show "no results" message for private groups
+  let privateNoResults = document.getElementById('privateNoResults');
+  if (visiblePrivateGroups === 0 && query !== '') {
+    if (!privateNoResults) {
+      privateNoResults = document.createElement('div');
+      privateNoResults.id = 'privateNoResults';
+      privateNoResults.className = 'no-results-message';
+      privateNoResults.innerHTML = '<h3>No matching rooms</h3><p>Try a different search term</p>';
+      const grid = document.getElementById('privateGroupsGrid');
+      if (grid) grid.parentNode.insertBefore(privateNoResults, grid.nextSibling);
+    }
+    privateNoResults.style.display = '';
+  } else if (privateNoResults) {
+    privateNoResults.style.display = 'none';
+  }
+
+  // Filter discoverable groups
+  const discoverableCards = document.querySelectorAll('#discoverableGrid .room-card');
+  let visibleDiscoverable = 0;
+  discoverableCards.forEach(card => {
+    const roomName = card.querySelector('.room-name')?.textContent?.toLowerCase() || '';
+    const roomDesc = card.querySelector('.room-desc')?.textContent?.toLowerCase() || '';
+    const matches = query === '' || roomName.includes(query) || roomDesc.includes(query);
+    card.style.display = matches ? '' : 'none';
+    if (matches) visibleDiscoverable++;
+  });
+
+  // Show "no results" message for discoverable groups
+  let discoverableNoResults = document.getElementById('discoverableNoResults');
+  if (visibleDiscoverable === 0 && query !== '') {
+    if (!discoverableNoResults) {
+      discoverableNoResults = document.createElement('div');
+      discoverableNoResults.id = 'discoverableNoResults';
+      discoverableNoResults.className = 'no-results-message';
+      discoverableNoResults.innerHTML = '<h3>No matching rooms</h3><p>Try a different search term</p>';
+      const grid = document.getElementById('discoverableGrid');
+      if (grid) grid.parentNode.insertBefore(discoverableNoResults, grid.nextSibling);
+    }
+    discoverableNoResults.style.display = '';
+  } else if (discoverableNoResults) {
+    discoverableNoResults.style.display = 'none';
+  }
+
+  // Filter DM slides
+  const dmSlides = document.querySelectorAll('.dm-slide');
+  let visibleDMs = 0;
+  dmSlides.forEach(slide => {
+    const userName = slide.querySelector('.dm-slide-name')?.textContent?.toLowerCase() || '';
+    const matches = query === '' || userName.includes(query);
+    slide.style.display = matches ? '' : 'none';
+    if (matches) visibleDMs++;
+  });
+
+  // Show/hide DM slideshow navigation buttons
+  const dmContainer = document.querySelector('.dm-slideshow-container');
+  if (dmContainer) {
+    const prevBtn = dmContainer.querySelector('.dm-slide-prev');
+    const nextBtn = dmContainer.querySelector('.dm-slide-next');
+    if (prevBtn) prevBtn.style.display = visibleDMs > 0 ? 'flex' : 'none';
+    if (nextBtn) nextBtn.style.display = visibleDMs > 0 ? 'flex' : 'none';
+  }
+
+  // Handle empty state when searching
+  const emptyState = document.querySelector('.rooms-slideshow-container .empty-state');
+  if (emptyState) {
+    emptyState.style.display = (visibleSlides === 0 && query !== '') ? 'none' : '';
+  }
+
+  // Show/hide section headers based on content
+  const allRoomsHeader = document.querySelector('.section-title');
+  if (allRoomsHeader && allRoomsHeader.textContent === 'All Rooms') {
+    const sectionHeader = allRoomsHeader.closest('.section-header');
+    if (sectionHeader) {
+      sectionHeader.style.display = (visibleSlides > 0 || query === '') ? 'flex' : 'none';
+    }
+  }
+}
+</script>
+{% endblock %}

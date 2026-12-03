@@ -1,0 +1,1233 @@
+{% extends 'base.html' %}
+{% load static %}
+{% block title %}{{ room.name }} — Chat{% endblock %}
+
+{% block extra_css %}
+<style>
+/* ── Reply Quote (inside bubble) ── */
+.reply-quote {
+  display: flex;
+  flex-direction: column;
+  background: rgba(255,255,255,0.08);
+  border-left: 3px solid rgba(255,255,255,0.5);
+  border-radius: 8px;
+  padding: 5px 10px;
+  margin-bottom: 6px;
+  cursor: pointer;
+  transition: background 0.15s;
+  max-width: 100%;
+  overflow: hidden;
+}
+.reply-quote:hover { background: rgba(255,255,255,0.14); }
+.message:not(.own) .reply-quote {
+  background: rgba(44,165,224,0.08);
+  border-left-color: var(--primary);
+}
+.reply-quote-author {
+  font-size: 11px;
+  font-weight: 700;
+  color: rgba(255,255,255,0.7);
+  margin-bottom: 2px;
+}
+.message:not(.own) .reply-quote-author { color: var(--primary); }
+.reply-quote-text {
+  font-size: 12.5px;
+  color: rgba(255,255,255,0.6);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.message:not(.own) .reply-quote-text { color: var(--muted); }
+
+/* ── Reply Bar (above input) ── */
+#replyBar {
+  display: none;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 16px;
+  background: rgba(44,165,224,0.08);
+  border-top: 1px solid rgba(44,165,224,0.25);
+}
+.reply-bar-inner {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+.reply-bar-label {
+  font-size: 11px;
+  color: var(--primary);
+  font-weight: 600;
+  margin-bottom: 1px;
+}
+.reply-bar-text {
+  font-size: 12px;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 400px;
+}
+.reply-bar-cancel {
+  background: transparent;
+  border: 1px solid rgba(44,165,224,0.3);
+  border-radius: 50%;
+  width: 24px; height: 24px;
+  color: var(--primary);
+  font-size: 14px;
+  cursor: pointer;
+  display: flex; align-items: center; justify-content: center;
+  flex-shrink: 0;
+  transition: background 0.15s;
+}
+.reply-bar-cancel:hover { background: rgba(44,165,224,0.15); }
+
+/* ── Message Search ── */
+#searchPanel {
+  display: none;
+  padding: 10px 16px 8px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+  gap: 10px;
+  align-items: center;
+}
+#searchPanel.open { display: flex; }
+#searchInput {
+  flex: 1;
+  background: var(--bg);
+  border: 1.5px solid var(--border);
+  border-radius: 20px;
+  color: var(--text);
+  font-size: 13.5px;
+  font-family: 'DM Sans', sans-serif;
+  outline: none;
+  padding: 7px 14px;
+  transition: border-color 0.2s, box-shadow 0.2s;
+}
+#searchInput:focus {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px var(--primary-glow);
+}
+.search-nav {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+.search-count {
+  font-size: 12px;
+  color: var(--muted);
+  min-width: 50px;
+  text-align: center;
+}
+.search-nav-btn {
+  background: var(--surface2);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  color: var(--text2);
+  font-size: 14px;
+  width: 28px; height: 28px;
+  display: flex; align-items: center; justify-content: center;
+  cursor: pointer;
+  transition: background 0.15s;
+  font-family: monospace;
+}
+.search-nav-btn:hover { background: var(--surface3); }
+.search-nav-btn:disabled { opacity: 0.3; cursor: default; }
+.search-close {
+  background: transparent;
+  border: none;
+  color: var(--muted);
+  font-size: 18px;
+  cursor: pointer;
+  padding: 4px;
+  border-radius: 50%;
+  transition: color 0.15s;
+}
+.search-close:hover { color: var(--text); }
+
+/* ── Search highlight ── */
+.search-highlight {
+  background: rgba(240,192,64,0.35);
+  color: var(--yellow);
+  border-radius: 3px;
+  padding: 0 2px;
+}
+.search-highlight.current {
+  background: var(--yellow);
+  color: #1a1a1a;
+}
+
+/* ── Message targeted (scroll to) ── */
+.message.search-target .message-bubble {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+  border-radius: 18px;
+}
+
+/* ── Reply action button ── */
+.msg-action-btn.reply-btn:hover {
+  background: rgba(44,165,224,0.12);
+  color: var(--primary);
+}
+
+/* ── Forward action button ── */
+.msg-action-btn.forward-btn:hover {
+  background: rgba(34,197,94,0.12);
+  color: var(--green);
+}
+
+/* ── Invite Modal ── */
+.modal-form-group { margin-bottom: 14px; }
+.modal-form-group label {
+  display: block; font-size: 12px; font-weight: 600; color: var(--muted);
+  margin-bottom: 5px; text-transform: uppercase; letter-spacing: 0.5px;
+}
+.modal-form-group input,
+.modal-form-group textarea {
+  width: 100%; padding: 10px 14px; border-radius: 12px;
+  border: 1.5px solid var(--border); background: var(--bg);
+  color: var(--text); font-size: 14px; font-family: 'DM Sans', sans-serif;
+  outline: none; transition: border-color 0.2s, box-shadow 0.2s;
+}
+.modal-form-group input:focus,
+.modal-form-group textarea:focus {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px var(--primary-glow);
+}
+.modal-form-group textarea { resize: vertical; min-height: 60px; }
+
+/* ── Emoji Reactions ── */
+.message-reactions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 4px;
+  padding-left: 8px;
+}
+.reaction-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px 6px;
+  background: rgba(255,255,255,0.1);
+  border-radius: 10px;
+  font-size: 12px;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+.reaction-pill:hover { background: rgba(255,255,255,0.2); }
+.reaction-pill.mine { background: rgba(44,165,224,0.25); border: 1px solid var(--primary); }
+.reaction-count { font-size: 10px; color: var(--muted); }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="app-shell">
+
+  {# ─── LEFT SIDEBAR ─── #}
+  <aside class="sidebar">
+    <div class="sidebar-header">
+      <h3>💬 Rooms</h3>
+       <span id="connectionStatus" class="status connecting">Connecting...</span>
+    </div>
+    <div class="sidebar-search">
+      <input type="text" placeholder="Search rooms..." id="sidebarSearch">
+    </div>
+    <div class="room-list" id="roomList">
+
+       {# ── Create Room Options ── #}
+      <div class="section-lbl" style="margin-top:6px">
+        Create Room
+        <button class="create-room-btn" onclick="openCreatePublicRoomModal()" title="Create Public" style="background:rgba(44,165,224,0.08);border-color:rgba(44,165,224,0.5);color:#2ca5e0;padding:4px 8px;font-size:11px;">🌐</button>
+        <button class="create-room-btn" onclick="openCreatePrivateRoomModal()" title="Create Private" style="padding:4px 8px;font-size:11px;">＋</button>
+      </div>
+
+      {# ── Recent ── #}
+      {% if recent_rooms %}
+      <div class="section-lbl" style="margin-top:6px">🕐 Recent</div>
+      {% for r in recent_rooms %}
+        <a href="{% url 'chat:room' r.slug %}" class="room-item {% if r.slug == room.slug %}active{% endif %}" data-room-name="{% if r.slug|slice:':3' == 'dm-' %}{% for member in r.members.all %}{% if member != request.user %}{{ member.username }}{% endif %}{% endfor %}{% else %}{{ r.name }}{% endif %}">
+          <div class="room-avatar">
+            {% if r.avatar %}
+              <img src="{{ r.avatar.url }}" alt="{{ r.name }}" style="width: 100%; height: 100%; object-fit: cover; border-radius: 50%;">
+            {% else %}
+            {% if r.slug|slice:":3" == "dm-" %}
+      {# DM → show other user's first letter #}
+      {% for member in r.members.all %}
+        {% if member != request.user %}
+          {{ member.username|first|upper }}
+        {% endif %}
+      {% endfor %}
+    {% else %}
+      {# Private Group → show group name first letter #}
+      {{ r.name|first|upper }}
+    {% endif %}
+            {% endif %}
+          </div>
+          <div class="room-meta">
+            <div class="room-name">
+              {% if r.slug|slice:":3" == "dm-" %}
+                {% for member in r.members.all %}
+                  {% if member != request.user %}{{ member.username }}{% endif %}
+                {% endfor %}
+              {% else %}
+                {{ r.name }}
+              {% endif %}
+            </div>
+            <div class="room-preview">
+              {{ r.last_message_content|default:"No messages yet..."|truncatechars:30 }}
+            </div>
+            <div class="r-meta">
+              <span class="r-time">{{ r.last_message_time|timesince }} ago</span>
+            </div>
+          </div>
+        </a>
+      {% endfor %}
+      {% endif %}
+
+     <div class="section-lbl" style="margin-top:6px">Private Rooms</div>
+      {% for r in my_private_rooms %}
+        <a href="{% url 'chat:room' r.slug %}" class="room-item {% if r.slug == room.slug %}active{% endif %}" data-room-name="{% if r.slug|slice:':3' == 'dm-' %}{% for member in r.members.all %}{% if member != request.user %}{{ member.username }}{% endif %}{% endfor %}{% else %}{{ r.name }}{% endif %}">
+          <div class="room-avatar">
+            {% if r.avatar %}
+              <img src="{{ r.avatar.url }}" alt="{{ r.name }}" style="width: 100%; height: 100%; object-fit: cover; border-radius: 50%;">
+            {% else %}
+              {% if r.slug|slice:":3" == "dm-" %}
+      {# DM → show other user's first letter #}
+      {% for member in r.members.all %}
+        {% if member != request.user %}
+          {{ member.username|first|upper }}
+        {% endif %}
+      {% endfor %}
+    {% else %}
+      {# Private Group → show group name first letter #}
+      {{ r.name|first|upper }}
+    {% endif %}
+            {% endif %}
+          </div>
+          <div class="room-meta">
+            <div class="room-name">
+              {% if r.slug|slice:":3" == "dm-" %}
+                {% for member in r.members.all %}
+                  {% if member != request.user %}{{ member.username }}{% endif %}
+                {% endfor %}
+              {% else %}
+                {{ r.name }}
+              {% endif %}
+            </div>
+            <div class="room-preview">
+              {{ r.last_message_content|default:"No messages yet..."|truncatechars:30 }}
+            </div>
+            <div class="r-meta">
+              <span class="r-time">{{ r.last_message_time|timesince }} ago</span>
+            </div>
+          </div>
+        </a>
+      {% endfor %}
+
+      {# ── Public Rooms ── #}
+      <div class="section-lbl">Public Rooms</div>
+      {% for r in public_rooms %}
+        <a href="{% url 'chat:room' r.slug %}"
+           class="room-item {% if r.slug == room.slug %}active{% endif %}" data-room-name="{{ r.name }}">
+          <div class="room-avatar">{{ r.name|first|upper }}</div>
+          <div class="room-meta">
+            <div class="room-name">{{ r.name }}</div>
+            <div class="room-preview">
+              {{ r.last_message_content|default:"No messages yet..."|truncatechars:30 }}
+            </div>
+            <div class="r-meta">
+              <span class="r-time">{{ r.last_message_time|timesince }} ago</span>
+            </div>
+          </div>
+        </a>
+      {% endfor %}
+    </div>
+  </aside>
+
+  {# ─── MAIN CHAT ─── #}
+  <main class="chat-main">
+
+    <div class="chat-header">
+      <a href="{% url 'chat:index' %}" class="back-btn" title="Back">←</a>
+      <div class="room-avatar-sm">
+        {% if room.avatar %}
+          <img src="{{ room.avatar.url }}" alt="{{ room.name }}" style="width: 100%; height: 100%; object-fit: cover; border-radius: 50%;">
+        {% else %}
+          {% if room.is_private %}🔒{% else %}💬{% endif %}
+        {% endif %}
+      </div>
+      <div class="chat-header-info">
+        <h2>
+          {% if room.is_private %}
+            {% if room.slug|slice:":3" == "dm-" %}
+              {% for member in room.members.all %}
+                {% if member != request.user %}{{ member.username }}{% endif %}
+              {% endfor %}
+            {% else %}
+              {{ room.name }}
+             
+            {% endif %}
+          {% else %}
+            # {{ room.name }}
+          {% endif %}
+        </h2>
+        <div class="chat-header-sub">
+          {% if room.slug|slice:":3" == "dm-" %}
+            {# For DM: show other user's status #}
+            {% for member in room.members.all %}
+              {% if member != request.user %}
+                {% if member.is_online %}
+                  <span class="online-dot"></span>
+                  <span style="color:var(--green);">online</span>
+                {% else %}
+                  <span class="online-dot" style="background:var(--muted);"></span>
+                  <span style="color:var(--muted);">last seen {{ member.get_last_seen_text }}</span>
+                {% endif %}
+              {% endif %}
+            {% endfor %}
+            &nbsp;·&nbsp;
+          {% else %}
+            {# For group rooms: show online count of room members #}
+            <span class="online-dot"></span>
+            <span id="onlineCount">{{ room_online_members }}</span> online
+            &nbsp;·&nbsp;
+          {% endif %}
+          <span style="font-size:11px;font-weight:400;color:var(--muted);margin-left:0px;">Private Group</span>
+        </div>
+      </div>
+      <div class="chat-header-actions">
+        {# Search toggle button #}
+        <button id="searchBtn" class="icon-btn" title="Search messages (Ctrl+F)">🔍</button>
+        <button id="notifBtn" class="icon-btn" title="Notifications">🔔</button>
+        <button id="soundBtn" class="icon-btn" title="Sound">🔊</button>
+        {% if not room.slug|slice:":3" == "dm-" %}
+          <button id="usersBtn" class="icon-btn" title="Members">👥</button>
+        {% endif %}
+        {% if room.is_private and not room.slug|slice:":3" == "dm-" %}
+          {% if is_admin %}
+            <button id="inviteBtn" class="icon-btn" title="Invite user" onclick="openInviteModal()">✉️</button>
+            <a href="{% url 'chat:room_settings' room.slug %}" class="icon-btn" title="Room Settings" style="text-decoration:none;">⚙️</a>
+          {% else %}
+            <button id="leaveBtn" class="icon-btn" title="Leave group" onclick="leaveGroup()">🚪</button>
+          {% endif %}
+        {% endif %}
+      </div>
+    </div>
+
+    {# ── Search Panel ── #}
+    <div id="searchPanel">
+      <input type="text" id="searchInput" placeholder="Search messages..." autocomplete="off">
+      <div class="search-nav">
+        <span class="search-count" id="searchCount"></span>
+        <button class="search-nav-btn" id="searchPrev" title="Previous">↑</button>
+        <button class="search-nav-btn" id="searchNext" title="Next">↓</button>
+      </div>
+      <button class="search-close" id="searchClose" title="Close search">✕</button>
+    </div>
+
+    <div class="chat-messages" id="chatMessages">
+      <div class="date-divider"><span>Today</span></div>
+
+      {% if room.is_private and not messages %}
+        <div class="message system">
+          <div class="message-bubble">
+            🔒
+            {% if room.slug|slice:":3" == "dm-" %}
+              This is a private conversation. Only you and
+              {% for member in room.members.all %}
+                {% if member != request.user %}<strong>{{ member.username }}</strong>{% endif %}
+              {% endfor %}
+              can see these messages.
+            {% else %}
+              This is a private group. Only members can see these messages.
+            {% endif %}
+          </div>
+        </div>
+      {% endif %}
+
+      {% for message in messages %}
+        <div class="message {% if message.author == request.user %}own{% endif %}"
+             data-message-id="{{ message.id }}"
+             data-is-own="{% if message.author == request.user %}true{% else %}false{% endif %}">
+          <div class="message-author">{{ message.author.username }}</div>
+          <div class="message-bubble">
+
+            {# ── Reply Quote (if this message is a reply) ── #}
+            {% if message.reply_to %}
+              <div class="reply-quote"
+                   onclick="scrollToMessage('{{ message.reply_to.id }}')">
+                <span class="reply-quote-author">↩ {{ message.reply_to.author.username }}</span>
+                <span class="reply-quote-text">
+                  {% if message.reply_to.file %}📎 {{ message.reply_to.content }}
+                  {% else %}{{ message.reply_to.content|truncatechars:80 }}{% endif %}
+                </span>
+              </div>
+            {% endif %}
+
+            {% if message.file %}
+              {% if message.file_type == 'image' %}
+                <img src="{{ message.file.url }}" class="msg-image"
+                     onclick="window.open(this.src)" alt="{{ message.content }}">
+              {% else %}
+                <a href="{{ message.file.url }}" class="msg-file" download>
+                  📎 {{ message.content }}
+                </a>
+              {% endif %}
+            {% else %}
+              <span class="msg-text">{{ message.content }}</span>
+            {% endif %}
+            <span class="reaction-trigger"
+                  onclick="showReactionPicker(this, '{{ message.id }}')"
+                  title="Add reaction">😊</span>
+          </div>
+          <div class="message-footer">
+            
+            <span class="msg-actions">
+              {# Reply button — visible for all messages #}
+              <button class="msg-action-btn reply-btn"
+                      onclick="startReply('{{ message.id }}', '{{ message.author.username }}', this)"
+                      title="Reply">↩</button>
+              {# Forward button — visible for all messages #}
+              <button class="msg-action-btn forward-btn"
+                      onclick="openForwardModal('{{ message.id }}', '{{ message.content|escapejs }}', '{{ message.author.username }}')"
+                      title="Forward message">📤</button>
+              {% if message.author == request.user %}
+                {% if not message.file %}
+                <button class="msg-action-btn edit-btn"
+                        onclick="startEdit('{{ message.id }}')"
+                        title="Edit message">✏️</button>
+                {% endif %}
+                <button class="msg-action-btn delete-btn"
+                        onclick="confirmDelete('{{ message.id }}')"
+                        title="Delete message">🗑️</button>
+              {% endif %}
+            </span>
+            <span class="message-time">{{ message.timestamp|date:"H:i" }}</span>
+            {% if message.is_edited %}
+              <span class="edited-badge">edited</span>
+            {% endif %}
+            {% if message.author == request.user %}
+              <span class="read-badge">{% if message.is_read %}✓✓{% else %}✓{% endif %}</span>
+            {% endif %}
+          </div>
+        </div>
+      {% endfor %}
+    </div>
+
+    <div class="typing-indicator" id="typingIndicator"></div>
+
+    <div id="uploadProgress" style="display:none;align-items:center;gap:8px;padding:6px 20px;font-size:12px;color:var(--primary);background:var(--primary-glow);border-top:1px solid var(--border);">
+      ⬆️ Uploading...
+      <div style="flex:1;height:3px;background:var(--border);border-radius:2px;overflow:hidden;">
+        <div style="height:100%;background:var(--primary);border-radius:2px;animation:uploadAnim 1.5s ease-in-out infinite;"></div>
+      </div>
+    </div>
+
+    {# ── Reply Bar ── #}
+    <div id="replyBar">
+      <div class="reply-bar-inner">
+        <span class="reply-bar-label" id="replyBarLabel">↩ Replying to …</span>
+        <span class="reply-bar-text" id="replyBarText"></span>
+      </div>
+      <button class="reply-bar-cancel" onclick="cancelReply()" title="Cancel reply">✕</button>
+    </div>
+
+    <div class="chat-input-area">
+      <button id="attachBtn" title="Attach file">📎</button>
+      <div class="input-wrapper">
+        <button id="emojiBtn" title="Emoji">😊</button>
+        <textarea id="messageInput"
+                  placeholder="Type a message..."
+                  autocomplete="off" maxlength="2000" rows="1"></textarea>
+      </div>
+      <button id="sendBtn" title="Send">➤</button>
+    </div>
+
+    {# ── Edit Bar ── #}
+    <div id="editBar" style="display:none;">
+      <div class="edit-bar-inner">
+        <span class="edit-bar-label">✏️ Editing message</span>
+        <button class="edit-bar-cancel" onclick="cancelEdit()">✕ Cancel</button>
+      </div>
+    </div>
+
+    {# ── Delete Confirm Modal ── #}
+    <div id="deleteModal" class="modal-overlay" style="display:none;" onclick="closeDeleteModal(event)">
+      <div class="modal-box">
+        <div class="modal-icon">🗑️</div>
+        <h3 class="modal-title">Delete Message?</h3>
+        <p class="modal-body">This message will be permanently removed for everyone in the room.</p>
+        <div class="modal-actions">
+          <button class="btn" onclick="closeDeleteModal()">Cancel</button>
+          <button class="btn" style="background:var(--red);border-color:var(--red);color:#fff;"
+                  onclick="executeDelete()">Delete</button>
+        </div>
+      </div>
+    </div>
+
+    {# ── Forward Message Modal ── #}
+    <div id="forwardModal" class="modal-overlay" style="display:none;" onclick="closeForwardModal(event)">
+      <div class="modal-box" onclick="event.stopPropagation()" style="max-width:420px;">
+        <div class="modal-icon">📤</div>
+        <h3 class="modal-title">Forward Message</h3>
+        <p class="modal-body" id="forwardMessagePreview" style="max-height:60px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--muted);font-size:13px;"></p>
+        <div class="modal-form-group">
+          <label for="forwardRoomSelect">Select Room</label>
+          <select id="forwardRoomSelect" style="width:100%;padding:10px 14px;border-radius:12px;border:1.5px solid var(--border);background:var(--bg);color:var(--text);font-size:14px;font-family:'DM Sans',sans-serif;outline:none;">
+            <option value="">Choose a room...</option>
+            {% for r in public_rooms %}
+              <option value="{{ r.slug }}">{{ r.name }}</option>
+            {% endfor %}
+            {% for r in my_private_rooms %}
+              {% if r.slug != room.slug and r.slug|slice:":3" != "dm-" %}
+              <option value="{{ r.slug }}">{{ r.name }}</option>
+              {% endif %}
+            {% endfor %}
+          </select>
+        </div>
+        <div class="modal-actions">
+          <button class="btn" onclick="closeForwardModal()">Cancel</button>
+          <button class="btn btn-primary" id="forwardSubmitBtn" onclick="executeForward()">Forward</button>
+        </div>
+      </div>
+    </div>
+
+  </main>
+
+  {# ─── RIGHT SIDEBAR ─── #}
+  <aside class="users-sidebar" id="usersSidebar">
+    <div class="users-sidebar-header">
+      <span class="online-dot" style="animation:none;"></span>
+      {% if room.is_private %}Private Members{% else %}Members{% endif %}
+    </div>
+    <div class="user-list" id="userList">
+      <div class="user-item">
+        <div class="user-item-avatar">
+          {{ request.user.username|first|upper }}
+          <span class="user-status-dot online"></span>
+        </div>
+        <span>{{ request.user.username }} <span style="font-size:11px;color:var(--muted);">(You)</span></span>
+      </div>
+
+      <!-- DEBUG: Room: {{ room.name }} ({{ room.slug }}) -->
+<!-- DEBUG: Room members: {% for m in room.members.all %}{{ m.username }}, {% endfor %} -->
+      {% for member in room.members.all %}
+        {% if member != request.user %}
+          {% if room.is_private %}
+            {% if room.slug|slice:":3" == "dm-" %}
+              <div class="user-item">
+                <div class="user-item-avatar">
+                  {{ member.username|first|upper }}
+                  <span class="user-status-dot {% if member.is_online %}online{% else %}offline{% endif %}"></span>
+                </div>
+                <span>
+                  {{ member.username }}
+                  {% if member.is_online %}
+                    <span style="font-size:10px;color:var(--green);margin-left:4px;">● online</span>
+                  {% else %}
+                    <span style="font-size:10px;color:var(--muted);margin-left:4px;">last seen {{ member.get_last_seen_text }}</span>
+                  {% endif %}
+                </span>
+              </div>
+            {% else %}
+              <div class="user-item" title="Click name for profile">
+                <div class="user-item-avatar" onclick="window.location.href='{% url 'chat:dm' member.username %}'" style="cursor:pointer;">
+                  {{ member.username|first|upper }}
+                  <span class="user-status-dot {% if member.is_online %}online{% else %}offline{% endif %}"></span>
+                </div>
+                <span>
+                  <span class="member-name" onclick="showUserProfile('{{ member.username }}', event); return false;" style="cursor:pointer;color:var(--primary);">
+                    {{ member.username }}
+                  </span>
+                  {% if member.is_online %}
+                    <span style="font-size:10px;color:var(--green);margin-left:4px;">● online</span>
+                  {% else %}
+                    <span style="font-size:10px;color:var(--muted);margin-left:4px;">last seen {{ member.get_last_seen_text }}</span>
+                  {% endif %}
+                </span>
+              </div>
+            {% endif %}
+          {% else %}
+            <div class="user-item" title="Click name for profile, or click here to send message">
+              <div class="user-item-avatar" onclick="window.location.href='{% url 'chat:dm' member.username %}'" style="cursor:pointer;">
+                {{ member.username|first|upper }}
+                <span class="user-status-dot {% if member.is_online %}online{% else %}offline{% endif %}"></span>
+              </div>
+              <span>
+                <span class="member-name" onclick="showUserProfile('{{ member.username }}', event); return false;" style="cursor:pointer;color:var(--primary);">
+                  {{ member.username }}
+                </span>
+                {% if member.is_online %}
+                  <span style="font-size:10px;color:var(--green);margin-left:4px;">● online</span>
+                {% else %}
+                  <span style="font-size:10px;color:var(--muted);margin-left:4px;">last seen {{ member.get_last_seen_text }}</span>
+                {% endif %}
+              </span>
+            </div>
+          {% endif %}
+        {% endif %}
+      {% endfor %}
+    </div>
+  </aside>
+
+</div>
+
+<div id="toastContainer"></div>
+
+{# ── Create Private Room Modal ── #}
+<div id="createPrivateRoomModal" class="modal-overlay" style="display:none;" onclick="closeCreatePrivateRoomModal(event)">
+  <div class="modal-box" onclick="event.stopPropagation()">
+    <div class="modal-icon">🔒</div>
+    <h3 class="modal-title">Create Private Room</h3>
+    <p class="modal-body">Create a private group where only invited members can chat.</p>
+    <form id="createPrivateRoomForm" onsubmit="submitCreatePrivateRoom(event)">
+      {% csrf_token %}
+      <div class="modal-form-group">
+        <label for="privateRoomName">Room Name</label>
+        <input type="text" id="privateRoomName" name="name" placeholder="e.g. Project Alpha" maxlength="100" required minlength="3">
+      </div>
+      <div class="modal-form-group">
+        <label for="privateRoomDesc">Description (optional)</label>
+        <textarea id="privateRoomDesc" name="description" placeholder="What is this room about?"></textarea>
+      </div>
+      <div class="modal-actions">
+        <button type="button" class="btn" onclick="closeCreatePrivateRoomModal()">Cancel</button>
+        <button type="submit" class="btn btn-primary" id="createPrivateRoomSubmitBtn">Create Room</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+{# ── Create Public Room Modal ── #}
+<div id="createPublicRoomModal" class="modal-overlay" style="display:none;" onclick="closeCreatePublicRoomModal(event)">
+  <div class="modal-box" onclick="event.stopPropagation()">
+    <div class="modal-icon">🌐</div>
+    <h3 class="modal-title">Create Public Room</h3>
+    <p class="modal-body">Create a public room anyone can join and chat.</p>
+    <form id="createPublicRoomForm" onsubmit="submitCreatePublicRoom(event)">
+      {% csrf_token %}
+      <div class="modal-form-group">
+        <label for="publicRoomName">Room Name</label>
+        <input type="text" id="publicRoomName" name="name" placeholder="e.g. General Chat" maxlength="100" required minlength="3">
+      </div>
+      <div class="modal-form-group">
+        <label for="publicRoomDesc">Description (optional)</label>
+        <textarea id="publicRoomDesc" name="description" placeholder="What is this room about?"></textarea>
+      </div>
+      <div class="modal-actions">
+        <button type="button" class="btn" onclick="closeCreatePublicRoomModal()">Cancel</button>
+        <button type="submit" class="btn btn-primary" id="createPublicRoomSubmitBtn">Create Room</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+{# ── Invite Modal ── #}
+{% if room.is_private and not room.slug|slice:":3" == "dm-" and is_admin %}
+<div id="inviteModal" class="modal-overlay" style="display:none;" onclick="closeInviteModal(event)">
+  <div class="modal-box" onclick="event.stopPropagation()">
+    <div class="modal-icon">✉️</div>
+    <h3 class="modal-title">Invite to Room</h3>
+    <p class="modal-body">Invite a user to join "{{ room.name }}"</p>
+    <form id="inviteForm" onsubmit="submitInvite(event)">
+      {% csrf_token %}
+      <div class="modal-form-group">
+        <label for="inviteUsername">Username</label>
+        <input type="text" id="inviteUsername" name="username" placeholder="Enter username..." required>
+        {% if inviteable_users %}
+        <div style="margin-top:8px;max-height:150px;overflow-y:auto;">
+          <p style="font-size:11px;color:var(--muted);margin-bottom:4px;">Quick select:</p>
+          {% for u in inviteable_users %}
+            <button type="button" class="btn btn-sm"
+                    style="margin:2px;font-size:11px;"
+                    onclick="document.getElementById('inviteUsername').value='{{ u.username }}'">{{ u.username }}</button>
+          {% endfor %}
+        </div>
+        {% endif %}
+      </div>
+      <div class="modal-actions">
+        <button type="button" class="btn" onclick="closeInviteModal()">Cancel</button>
+        <button type="submit" class="btn btn-primary" id="inviteSubmitBtn">Send Invite</button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endif %}
+
+{# ── User Profile Modal ── #}
+<div id="userProfileModal" class="modal-overlay" style="display:none;" onclick="closeUserProfileModal(event)">
+  <div class="modal-box" onclick="event.stopPropagation()" style="max-width:480px;">
+    <div class="modal-icon">👤</div>
+    <h3 class="modal-title" id="profileModalTitle">User Profile</h3>
+    <div id="profileModalContent" style="text-align:center;">
+      <!-- Content will be loaded dynamically -->
+    </div>
+    <div class="modal-actions">
+      <button type="button" class="btn" onclick="closeUserProfileModal()">Close</button>
+    </div>
+  </div>
+</div>
+
+<script>
+  const ROOM_SLUG    = "{{ room.slug }}";
+  const CURRENT_USER = "{{ request.user.username }}";
+  const UPLOAD_URL   = "{% url 'chat:upload_file' room.slug %}";
+  const CSRF_TOKEN   = "{{ csrf_token }}";
+  const OLDER_MESSAGES_URL = "{% url 'chat:load_older_messages' room.slug %}";
+  const REACTION_URL = "{% url 'chat:toggle_reaction' room.slug %}";
+
+  // Initialize messageReactions from server data
+  const INITIAL_REACTIONS = {{ emoji_reactions|safe }};
+</script>
+{% endblock %}
+
+{% block extra_js %}
+<script src="{% static 'js/chat.js' %}"></script>
+<script>
+
+
+  window.addEventListener("load", function () {
+    // Check if we just opened a DM to prevent auto-redirect
+    const justOpenedDM = sessionStorage.getItem('justOpenedDM');
+    const currentUrl = window.location.href;
+    // Check if we're on the /dm/ page (direct message page), not a room with 'dm-' in slug
+    const isDMRoom = currentUrl.match(/^\/dm\//) !== null;
+    
+    if (justOpenedDM === 'true' || isDMRoom) {
+      sessionStorage.removeItem('justOpenedDM');
+      
+      // Prevent any future auto-redirects for this session
+      sessionStorage.setItem('inDMRoom', 'true');
+      return; // Don't do any auto-scrolling or redirecting
+    }
+    
+    // Clear the DM flag if we're not in a DM room
+    if (!isDMRoom) {
+      sessionStorage.removeItem('inDMRoom');
+    }
+    
+    const activeRoom = document.querySelector(".room-item.active");
+    if (activeRoom) {
+      activeRoom.scrollIntoView({
+        behavior: "smooth",
+        block: "center"
+      });
+    }
+
+    // Render initial reactions from server
+    if (typeof messageReactions === 'object') {
+      Object.keys(messageReactions).forEach(function(msgId) {
+        renderReactions(msgId);
+      });
+    }
+  });
+
+  // ── Sidebar Room Search ──────────────────────────────────────────
+  const sidebarSearchInput = document.getElementById('sidebarSearch');
+  if (sidebarSearchInput) {
+    sidebarSearchInput.addEventListener('input', function() {
+      const query = this.value.trim().toLowerCase();
+      const roomItems = document.querySelectorAll('#roomList .room-item');
+      const sectionLbls = document.querySelectorAll('#roomList .section-lbl');
+      roomItems.forEach(item => {
+        const name = (item.getAttribute('data-room-name') || item.textContent).toLowerCase();
+        item.style.display = (!query || name.includes(query)) ? '' : 'none';
+      });
+      // Show/hide section labels based on visible items
+      sectionLbls.forEach(lbl => {
+        let next = lbl.nextElementSibling;
+        let hasVisible = false;
+        while (next && !next.classList.contains('section-lbl')) {
+          if (next.classList.contains('room-item') && next.style.display !== 'none') {
+            hasVisible = true;
+            break;
+          }
+          next = next.nextElementSibling;
+        }
+        lbl.style.display = (!query || hasVisible) ? '' : 'none';
+      });
+    });
+  }
+
+  // ── Create Private Room Modal ──────────────────────────────────────
+function openCreatePrivateRoomModal() {
+  document.getElementById('createPrivateRoomModal').style.display = 'flex';
+  document.getElementById('privateRoomName').focus();
+}
+
+function closeCreatePrivateRoomModal(e) {
+  if (e && e.target !== e.currentTarget) return;
+  document.getElementById('createPrivateRoomModal').style.display = 'none';
+  document.getElementById('createPrivateRoomForm').reset();
+}
+
+async function submitCreatePrivateRoom(e) {
+  e.preventDefault();
+  const btn = document.getElementById('createPrivateRoomSubmitBtn');
+  const origText = btn.textContent;
+  btn.disabled = true;
+  btn.textContent = 'Creating...';
+
+  try {
+    const form = document.getElementById('createPrivateRoomForm');
+    const formData = new FormData(form);
+
+    const res = await fetch('/create-room/', {
+      method: 'POST',
+      headers: { 'X-CSRFToken': CSRF_TOKEN },
+      body: formData,
+    });
+    const data = await res.json();
+    if (data.ok) {
+      closeCreatePrivateRoomModal();
+      showToast('Room Created!', data.message, 'success');
+      setTimeout(() => {
+        window.location.href = `/room/${data.room_slug}/`;
+      }, 800);
+    } else {
+      btn.disabled = false;
+      btn.textContent = origText;
+      showToast('Error', data.error || 'Something went wrong.', 'error');
+    }
+  } catch (err) {
+    btn.disabled = false;
+    btn.textContent = origText;
+    showToast('Error', 'Network error. Please try again.', 'error');
+  }
+}
+
+// ── Create Public Room Modal ──────────────────────────────────────
+function openCreatePublicRoomModal() {
+  document.getElementById('createPublicRoomModal').style.display = 'flex';
+  document.getElementById('publicRoomName').focus();
+}
+
+function closeCreatePublicRoomModal(e) {
+  if (e && e.target !== e.currentTarget) return;
+  document.getElementById('createPublicRoomModal').style.display = 'none';
+  document.getElementById('createPublicRoomForm').reset();
+}
+
+async function submitCreatePublicRoom(e) {
+  e.preventDefault();
+  const btn = document.getElementById('createPublicRoomSubmitBtn');
+  const origText = btn.textContent;
+  btn.disabled = true;
+  btn.textContent = 'Creating...';
+
+  try {
+    const form = document.getElementById('createPublicRoomForm');
+    const formData = new FormData(form);
+
+    const res = await fetch('/create-public-room/', {
+      method: 'POST',
+      headers: { 'X-CSRFToken': CSRF_TOKEN },
+      body: formData,
+    });
+    const data = await res.json();
+    if (data.ok) {
+      closeCreatePublicRoomModal();
+      showToast('Room Created!', data.message, 'success');
+      setTimeout(() => {
+        window.location.href = `/room/${data.room_slug}/`;
+      }, 800);
+    } else {
+      btn.disabled = false;
+      btn.textContent = origText;
+      showToast('Error', data.error || 'Something went wrong.', 'error');
+    }
+  } catch (err) {
+    btn.disabled = false;
+    btn.textContent = origText;
+    showToast('Error', 'Network error. Please try again.', 'error');
+  }
+}
+
+// Initialize message pagination
+if (typeof initPagination === 'function') {
+  initPagination();
+}
+
+// ── Invite Modal ──────────────────────────────────────────────────
+function openInviteModal() {
+  const m = document.getElementById('inviteModal');
+  if (m) { m.style.display = 'flex'; document.getElementById('inviteUsername').focus(); }
+}
+
+function closeInviteModal(e) {
+  if (e && e.target !== e.currentTarget) return;
+  const m = document.getElementById('inviteModal');
+  if (m) { m.style.display = 'none'; document.getElementById('inviteForm').reset(); }
+}
+
+async function submitInvite(e) {
+  e.preventDefault();
+  const btn = document.getElementById('inviteSubmitBtn');
+  const orig = btn.textContent;
+  btn.disabled = true;
+  btn.textContent = 'Sending...';
+
+  const username = document.getElementById('inviteUsername').value.trim();
+  try {
+    const formData = new FormData();
+    formData.append('username', username);
+    formData.append('csrfmiddlewaretoken', CSRF_TOKEN);
+
+    const res = await fetch(`/room/${ROOM_SLUG}/invite/`, {
+      method: 'POST',
+      headers: { 'X-CSRFToken': CSRF_TOKEN },
+      body: formData,
+    });
+    const data = await res.json();
+    if (data.ok) {
+      closeInviteModal();
+      if (typeof showToast === 'function') {
+        showToast('Invite Sent!', data.message, 'success');
+      } else {
+        alert(data.message);
+      }
+    } else {
+      btn.disabled = false;
+      btn.textContent = orig;
+      if (typeof showToast === 'function') {
+        showToast('Error', data.error || 'Something went wrong.', 'error');
+      } else {
+        alert(data.error || 'Something went wrong.');
+      }
+    }
+  } catch (err) {
+    btn.disabled = false;
+    btn.textContent = orig;
+    if (typeof showToast === 'function') {
+      showToast('Error', 'Network error. Please try again.', 'error');
+    } else {
+      alert('Network error. Please try again.');
+    }
+  }
+}
+
+// ── Leave Group ──────────────────────────────────────────────────
+async function leaveGroup() {
+  if (!confirm('Are you sure you want to leave this group? You will need to be re-invited to join again.')) {
+    return;
+  }
+
+  const btn = document.getElementById('leaveBtn');
+  const origText = btn.textContent;
+  btn.disabled = true;
+  btn.textContent = '...';
+
+  try {
+    const res = await fetch(`/room/${ROOM_SLUG}/leave/`, {
+      method: 'POST',
+      headers: { 'X-CSRFToken': CSRF_TOKEN },
+    });
+    const data = await res.json();
+    if (data.ok) {
+      if (typeof showToast === 'function') {
+        showToast('Left Group', data.message, 'success');
+      } else {
+        alert(data.message);
+      }
+      setTimeout(() => {
+        window.location.href = data.redirect_url || '/';
+      }, 1000);
+    } else {
+      btn.disabled = false;
+      btn.textContent = origText;
+      if (typeof showToast === 'function') {
+        showToast('Error', data.error || 'Something went wrong.', 'error');
+      } else {
+        alert(data.error || 'Something went wrong.');
+      }
+    }
+  } catch (err) {
+    btn.disabled = false;
+    btn.textContent = origText;
+    if (typeof showToast === 'function') {
+      showToast('Error', 'Network error. Please try again.', 'error');
+    } else {
+      alert('Network error. Please try again.');
+    }
+  }
+}
+
+// ── User Profile Modal ───────────────────────────────────────────────
+let currentProfileUser = null;
+
+async function showUserProfile(username, evt) {
+  if (evt) {
+    evt.stopPropagation();
+    evt.preventDefault();
+    evt.stopImmediatePropagation();
+  }
+
+  currentProfileUser = username;
+  const modal = document.getElementById('userProfileModal');
+  const content = document.getElementById('profileModalContent');
+  const title = document.getElementById('profileModalTitle');
+
+  // Show loading state
+  title.textContent = `Loading ${username}...`;
+  content.innerHTML = '<div style="padding:40px;">Loading profile...</div>';
+
+  // Use a small timeout to ensure the modal stays open
+  setTimeout(() => {
+    modal.style.display = 'flex';
+  }, 10);
+  
+  try {
+    const res = await fetch(`/user/${username}/profile/`);
+    const data = await res.json();
+    
+    if (res.ok) {
+      title.textContent = `${data.username}'s Profile`;
+      
+      let statusHtml = data.is_online ? 
+        '<span style="color:var(--green);">● Online</span>' : 
+        `<span style="color:var(--muted);">Last seen ${data.last_seen}</span>`;
+      
+      let avatarHtml = data.avatar_url ? 
+        `<img src="${data.avatar_url}" alt="${data.username}" style="width:80px;height:80px;border-radius:50%;object-fit:cover;">` :
+        `<div style="width:80px;height:80px;border-radius:50%;background:var(--primary);display:flex;align-items:center;justify-content:center;font-size:32px;font-weight:700;color:#fff;">${data.username[0].toUpperCase()}</div>`;
+      
+      let groupsHtml = '';
+      if (data.groups.length > 0) {
+        groupsHtml = '<div style="margin-top:20px;"><h4 style="margin-bottom:12px;color:var(--text);">🔐 Private Groups</h4><div style="display:flex;flex-direction:column;gap:8px;">';
+        data.groups.forEach(group => {
+          const joinStatus = group.current_user_is_member ? 
+            '<span style="color:var(--green);font-size:11px;">● You are a member</span>' : 
+            '<span style="color:var(--muted);font-size:11px;">Not a member</span>';
+          
+          const groupAvatar = group.avatar_url ? 
+            `<img src="${group.avatar_url}" alt="${group.name}" style="width:24px;height:24px;border-radius:6px;object-fit:cover;">` :
+            `<div style="width:24px;height:24px;border-radius:6px;background:linear-gradient(135deg,#a855f7,#6b21a8);display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:700;color:#fff;">🔒</div>`;
+          
+          groupsHtml += `
+            <div style="display:flex;align-items:center;gap:12px;padding:10px;background:var(--surface2);border-radius:10px;border:1px solid var(--border);">
+              ${groupAvatar}
+              <div style="flex:1;text-align:left;">
+                <div style="font-weight:600;color:var(--text);">${group.name}</div>
+                <div style="font-size:12px;color:var(--muted);">${group.description || 'No description'}</div>
+                <div style="font-size:11px;margin-top:2px;">
+                  ${group.member_count} members ${group.is_admin ? '• <span style="color:var(--yellow);">Admin</span>' : ''} • ${joinStatus}
+                </div>
+              </div>
+              ${group.current_user_is_member ? 
+                `<a href="/room/${group.slug}/" class="btn btn-sm" style="font-size:11px;">Visit</a>` : 
+                `<span style="font-size:11px;color:var(--muted);">Private</span>`
+              }
+            </div>
+          `;
+        });
+        groupsHtml += '</div></div>';
+      } else {
+        groupsHtml = '<div style="margin-top:20px;color:var(--muted);font-size:14px;">Not a member of any private groups</div>';
+      }
+      
+      content.innerHTML = `
+        <div style="display:flex;align-items:center;justify-content:center;gap:16px;margin-bottom:16px;">
+          ${avatarHtml}
+          <div style="text-align:left;">
+            <div style="font-size:18px;font-weight:700;color:var(--text);margin-bottom:4px;">${data.username}</div>
+            <div>${statusHtml}</div>
+          </div>
+        </div>
+        ${groupsHtml}
+        <div style="margin-top:20px;">
+          <a href="/dm/${data.username}/" class="btn btn-primary" style="text-decoration:none;" onclick="sessionStorage.setItem('justOpenedDM', 'true');">Send Message</a>
+        </div>
+      `;
+      
+            
+    } else {
+      title.textContent = 'Error';
+      content.innerHTML = `<div style="padding:20px;color:var(--red);">Failed to load profile: ${data.error || 'Unknown error'}</div>`;
+    }
+  } catch (err) {
+    title.textContent = 'Error';
+    content.innerHTML = '<div style="padding:20px;color:var(--red);">Network error. Please try again.</div>';
+  }
+
+  return false;
+}
+
+function closeUserProfileModal(e) {
+  // Only close if clicking on the overlay (background) or if called without event
+  if (e) {
+    if (e.target !== e.currentTarget) return;
+  }
+  document.getElementById('userProfileModal').style.display = 'none';
+  currentProfileUser = null;
+}
+
+function startDMFromProfile() {
+  if (currentProfileUser) {
+    // Set a flag to prevent auto-redirect
+    sessionStorage.setItem('justOpenedDM', 'true');
+    window.location.href = `/dm/${currentProfileUser}/`;
+  }
+}
+
+// ── Forward Message ─────────────────────────────────────────────────
+let forwardingMessageId = null;
+
+function openForwardModal(messageId, content, author) {
+  forwardingMessageId = messageId;
+  const preview = document.getElementById('forwardMessagePreview');
+  preview.textContent = `From ${author}: ${content.substring(0, 100)}${content.length > 100 ? '...' : ''}`;
+  document.getElementById('forwardRoomSelect').value = '';
+  document.getElementById('forwardModal').style.display = 'flex';
+}
+
+function closeForwardModal(e) {
+  if (e && e.target !== e.currentTarget) return;
+  document.getElementById('forwardModal').style.display = 'none';
+  forwardingMessageId = null;
+}
+
+function executeForward() {
+  if (!forwardingMessageId) return;
+  const targetRoom = document.getElementById('forwardRoomSelect').value;
+  if (!targetRoom) {
+    showToast('Error', 'Please select a room');
+    return;
+  }
+
+  const btn = document.getElementById('forwardSubmitBtn');
+  const origText = btn.textContent;
+  btn.disabled = true;
+  btn.textContent = 'Forwarding...';
+
+  // Send via WebSocket
+  if (socket && socket.readyState === WebSocket.OPEN) {
+    socket.send(JSON.stringify({
+      type: 'forward_message',
+      message_id: forwardingMessageId,
+      target_room_slug: targetRoom
+    }));
+    // Also send to target room's group
+    channelLayerSend(targetRoom, {
+      type: 'chat_message',
+      message: `Forwarded from ${ROOM_SLUG}`,
+      username: CURRENT_USER,
+      timestamp: new Date().toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' }),
+      message_id: Date.now(),
+      is_forwarded: true
+    });
+  }
+
+  closeForwardModal();
+  btn.disabled = false;
+  btn.textContent = origText;
+  showToast('Success', 'Message forwarded!');
+}
+
+async function channelLayerSend(roomSlug, data) {
+  // For now, we'll just show a toast - the actual forwarding is done via WebSocket
+  // The consumer handles the actual message creation
+}
+
+</script>
+{% endblock %}
